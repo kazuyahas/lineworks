@@ -323,3 +323,19 @@ p.sub {
             border-color 0.15s;
     }
 }
+/* 旧形式の申請フォームも統一表示 */
+html, body { width:100%; min-width:0; }
+body { overflow-wrap:break-word; }
+.page, .card, .field { min-width:0; }
+.legacy-form .field { margin-bottom:20px; }
+.legacy-form .field > label, .legacy-form .radio-title { display:block; font-weight:700; font-size:15px; margin-bottom:7px; }
+.legacy-form input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]),
+.legacy-form select, .legacy-form textarea { display:block; width:100%; min-width:0; max-width:100%; padding:12px 13px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:#1d2939; font:inherit; font-size:16px; }
+.legacy-form textarea { resize:vertical; }
+.legacy-form input:focus-visible, .legacy-form textarea:focus-visible, .legacy-form select:focus-visible { outline:3px solid #bfdbfe; border-color:#2470cb; }
+.legacy-form .radio-vertical { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.legacy-form .radio-vertical label { display:flex; align-items:center; gap:9px; min-width:0; padding:11px 12px; border:1px solid #d8e2ef; border-radius:10px; cursor:pointer; }
+.legacy-form input[type="radio"], .legacy-form input[type="checkbox"] { width:19px; height:19px; flex:none; accent-color:#1769c2; }
+.btn:disabled { opacity:.55; cursor:not-allowed; }
+@media(min-width:700px) { .actions { grid-template-columns:repeat(2,minmax(0,1fr)); } .actions > :first-child:last-child { grid-column:1/-1; } }
+@media(max-width:480px) { .legacy-form .radio-vertical { grid-template-columns:1fr; } .page { width:100%; } .card { padding:18px 14px; } }

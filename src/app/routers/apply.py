@@ -3,41 +3,104 @@ from fastapi.responses import HTMLResponse
 
 router = APIRouter()
 
-# 休暇申請画面のみ変更。その他の申請画面は従来のままです。
+# スマホ・PC共通の申請画面
 
 # /apply
 @router.get("/apply", response_class=HTMLResponse)
 async def apply_top():
     return """
-    
-        <html>
-        <head>
-            <title>申請メニュー</title>
-            <link rel="stylesheet" href="/static/style.css">
-            <script>
-                function closeWindow() {
-                    window.open('about:blank','_self').close();
-                }
-            </script>
-        </head>
-        <body>
-            <h2>申請メニュー</h2>
-    
-            <a href="/apply/leave"><button>休暇申請</button></a><br>
-            <a href="/apply/address"><button>住所変更申請</button></a><br>
-            <a href="/apply/name"><button>氏名変更申請</button></a><br>
-            <a href="/apply/commute"><button>通勤定期代変更届</button></a><br>
-            <a href="/apply/bank"><button>給与・賞与振込口座届</button></a><br>
-            <a href="/apply/late"><button>遅刻早退届</button></a><br>
-            <a href="/apply/holidaywork"><button>休日出勤申請</button></a><br>
-    
-            <a href="/apply/my"><button type="button">自分の申請一覧</button></a><br>
-    <a href="/apply/approvals"><button type="button">承認待ち一覧</button></a><br>
-            <br><br>
-            <button type="button" onclick="closeWindow()">閉じる</button>
-        </body>
-        </html>
-        
+    <!DOCTYPE html>
+    <html lang="ja">
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       申請メニュー
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         申請メニュー
+        </h1>
+        <p class="sub">
+         申請内容を選択してください
+        </p>
+       </header>
+       <div class="menu">
+        <a class="menu-link" href="/apply/leave">
+         <span>
+          休暇申請
+         </span>
+         <span aria-hidden="true" class="arrow">
+          ›
+         </span>
+        </a>
+        <a class="menu-link" href="/apply/address">
+         <span>
+          住所変更申請
+         </span>
+         <span aria-hidden="true" class="arrow">
+          ›
+         </span>
+        </a>
+        <a class="menu-link" href="/apply/name">
+         <span>
+          氏名変更申請
+         </span>
+         <span aria-hidden="true" class="arrow">
+          ›
+         </span>
+        </a>
+        <a class="menu-link" href="/apply/commute">
+         <span>
+          通勤定期代変更届
+         </span>
+         <span aria-hidden="true" class="arrow">
+          ›
+         </span>
+        </a>
+        <a class="menu-link" href="/apply/bank">
+         <span>
+          給与・賞与振込口座届
+         </span>
+         <span aria-hidden="true" class="arrow">
+          ›
+         </span>
+        </a>
+        <a class="menu-link" href="/apply/late">
+         <span>
+          遅刻早退届
+         </span>
+         <span aria-hidden="true" class="arrow">
+          ›
+         </span>
+        </a>
+        <a class="menu-link" href="/apply/holidaywork">
+         <span>
+          休日出勤申請
+         </span>
+         <span aria-hidden="true" class="arrow">
+          ›
+         </span>
+        </a>
+       </div>
+       <div class="actions">
+        <button class="btn secondary" onclick="window.close()" type="button">
+         閉じる
+        </button>
+       </div>
+       <p class="note">
+        ブラウザの仕様により「閉じる」が動作しない場合は、ブラウザの戻る操作をご利用ください。
+       </p>
+      </main>
+     </body>
+    </html>
     """
 
 
@@ -45,93 +108,100 @@ async def apply_top():
 @router.get("/apply/leave", response_class=HTMLResponse)
 async def apply_leave():
     return """
-    <!doctype html>
+    <!DOCTYPE html>
     <html lang="ja">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>休暇申請</title>
-        <link rel="stylesheet" href="/static/style.css">
-    </head>
-    <body>
-    <main class="page">
-        <header class="header">
-            <div class="eyebrow">LEAVE REQUEST</div>
-            <h1>休暇申請</h1>
-            <p class="sub">必要事項を入力して承認者に申請します。</p>
-        </header>
-        <section class="card">
-            <!-- API連携前: POST先は今後作成する /apply/leave/submit -->
-            <form action="/apply/leave/submit" method="post">
-                <!-- 申請者IDはフォームに入れず、サーバー側でOAuthセッションから取得する -->
-                <!-- POSTのCSRFトークンはAPI実装時に追加する -->
-                <div class="field">
-                    <label for="approver_id">承認者</label>
-                    <select id="approver_id" name="approver_id" required disabled>
-                        <option value="">承認者を読み込み中...</option>
-                    </select>
-                    <p class="note" id="approver_message" role="status" aria-live="polite"></p>
-                </div>
-                <div class="field">
-                    <label for="approval_deadline">承認期限</label>
-                    <input type="date" id="approval_deadline" name="approval_deadline" required>
-                </div>
-                <div class="field" role="group" aria-label="休暇種類">
-                    <span>休暇種類</span>
-                    <div class="choices">
-                        <label class="choice"><input type="radio" name="leave_type" value="paid" required>有給休暇</label>
-                        <label class="choice"><input type="radio" name="leave_type" value="summer">夏季休暇</label>
-                        <label class="choice"><input type="radio" name="leave_type" value="special">特別休暇</label>
-                        <label class="choice"><input type="radio" name="leave_type" value="absence">欠勤</label>
-                    </div>
-                </div>
-                <div class="field">
-                    <label for="leave_date">休暇日</label>
-                    <input type="date" id="leave_date" name="leave_date" required>
-                </div>
-                <div class="field">
-                    <label for="leave_days">休暇日数</label>
-                    <input type="number" id="leave_days" name="leave_days" min="0.5" max="365" step="0.5" required>
-                </div>
-                <div class="field">
-                    <label for="reason">理由</label>
-                    <textarea id="reason" name="reason" rows="4" maxlength="2000"></textarea>
-                </div>
-                <div class="actions">
-                    <button class="btn primary" type="submit" id="submit_button" disabled>申請する</button>
-                    <a class="btn secondary" href="/apply/my">自分の申請一覧</a>
-                    <a class="btn secondary" href="/apply">申請メニューに戻る</a>
-                </div>
-            </form>
-        </section>
-    </main>
-    <script>
-    // API作成後、DBの有効な承認者だけを選択肢に表示する。
-    (async () => {
-        const select = document.getElementById('approver_id');
-        const button = document.getElementById('submit_button');
-        const message = document.getElementById('approver_message');
-        try {
-            const response = await fetch('/api/approvers', {credentials: 'same-origin'});
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            const approvers = await response.json();
-            if (!Array.isArray(approvers)) throw new Error('Invalid response');
-            select.replaceChildren(new Option('承認者を選択してください', ''));
-            for (const person of approvers) {
-                if (typeof person.user_id !== 'string' || typeof person.display_name !== 'string') continue;
-                select.add(new Option(person.display_name, person.user_id));
-            }
-            if (select.options.length <= 1) throw new Error('No approvers');
-            select.disabled = false;
-            button.disabled = false;
-            message.textContent = '承認者を選択してください。';
-        } catch (error) {
-            select.replaceChildren(new Option('承認者一覧を取得できません', ''));
-            message.textContent = '承認者取得APIの実装後に申請できるようになります。';
-        }
-    })();
-    </script>
-    </body>
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       休暇申請
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         休暇申請
+        </h1>
+        <p class="sub">
+         必要事項を入力してください
+        </p>
+       </header>
+       <div class="card">
+        <form action="/apply/leave/submit" method="post">
+         <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+         <input name="apply_date" type="hidden" value="{NOW}"/>
+         <div class="field">
+          <label for="approval_deadline">
+           承認期限
+          </label>
+          <input id="approval_deadline" name="approval_deadline" type="date"/>
+         </div>
+         <div aria-label="休暇種類" class="field" role="group">
+          <span>
+           休暇種類
+          </span>
+          <div class="choices">
+           <label class="choice">
+            <input name="leave_type" type="radio" value="paid"/>
+            <span>
+             有給休暇
+            </span>
+           </label>
+           <label class="choice">
+            <input name="leave_type" type="radio" value="summer"/>
+            <span>
+             夏季休暇
+            </span>
+           </label>
+           <label class="choice">
+            <input name="leave_type" type="radio" value="special"/>
+            <span>
+             特別休暇
+            </span>
+           </label>
+           <label class="choice">
+            <input name="leave_type" type="radio" value="absence"/>
+            <span>
+             欠勤
+            </span>
+           </label>
+          </div>
+         </div>
+         <div class="field">
+          <label for="leave_date">
+           休暇日
+          </label>
+          <input id="leave_date" name="leave_date" type="date"/>
+         </div>
+         <div class="field">
+          <label for="leave_days">
+           休暇日数
+          </label>
+          <input id="leave_days" min="1" name="leave_days" type="number"/>
+         </div>
+         <div class="field">
+          <label for="reason">
+           理由
+          </label>
+          <textarea id="reason" name="reason" rows="4"></textarea>
+         </div>
+         <div class="actions">
+          <button class="btn primary" type="submit">
+           申請する
+          </button>
+          <a class="btn secondary" href="/apply">
+           申請メニューに戻る
+          </a>
+         </div>
+        </form>
+       </div>
+      </main>
+     </body>
     </html>
     """
 
@@ -140,51 +210,121 @@ async def apply_leave():
 @router.get("/apply/address", response_class=HTMLResponse)
 async def apply_address():
     return """
-    
-        <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>住所変更申請</h2>
-            <form action="/apply/address/submit" method="post">
-    
-                <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
-                <input type="hidden" name="apply_date" value="{NOW}">
-    
-                <label>承認期限：</label>
-                <input type="date" name="approval_deadline"><br><br>
-    
-                <label>住所変更日：</label>
-                <input type="date" name="change_date"><br><br>
-    
-                <label class="radio-title">住所形態：</label>
-                <div class="radio-vertical">
-                    <label><input type="radio" name="address_type" value="own"> 持ち家</label>
-                    <label><input type="radio" name="address_type" value="rent"> 賃貸</label>
-                    <label><input type="radio" name="address_type" value="parent"> 親元</label>
-                    <label><input type="radio" name="address_type" value="company_house"> 社宅</label>
-                    <label><input type="radio" name="address_type" value="company_contract"> 会社契約</label>
-                </div>
-    
-                <label>通勤経路の変更：</label>
-                <input type="checkbox" name="commute_change"><br><br>
-    
-                <label>最寄り駅：</label>
-                <input type="text" name="nearest_station"><br><br>
-    
-                <label>新住所：</label><br>
-                <textarea name="new_address" rows="3"></textarea><br><br>
-    
-                <label>旧住所：</label><br>
-                <textarea name="old_address" rows="3"></textarea><br><br>
-    
-                <button type="submit">申請する</button>
-            </form>
-    
-            <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
-        </html>
-        
+    <!DOCTYPE html>
+    <html lang="ja">
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       住所変更申請
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         住所変更申請
+        </h1>
+        <p class="sub">
+         必要事項を入力してください
+        </p>
+       </header>
+       <div class="card">
+        <form action="/apply/address/submit" method="post">
+         <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+         <input name="apply_date" type="hidden" value="{NOW}"/>
+         <div class="field">
+          <label for="approval_deadline">
+           承認期限
+          </label>
+          <input id="approval_deadline" name="approval_deadline" type="date"/>
+         </div>
+         <div class="field">
+          <label for="change_date">
+           住所変更日
+          </label>
+          <input id="change_date" name="change_date" type="date"/>
+         </div>
+         <div aria-label="住所形態" class="field" role="group">
+          <span>
+           住所形態
+          </span>
+          <div class="choices">
+           <label class="choice">
+            <input name="address_type" type="radio" value="own"/>
+            <span>
+             持ち家
+            </span>
+           </label>
+           <label class="choice">
+            <input name="address_type" type="radio" value="rent"/>
+            <span>
+             賃貸
+            </span>
+           </label>
+           <label class="choice">
+            <input name="address_type" type="radio" value="parent"/>
+            <span>
+             親元
+            </span>
+           </label>
+           <label class="choice">
+            <input name="address_type" type="radio" value="company_house"/>
+            <span>
+             社宅
+            </span>
+           </label>
+           <label class="choice">
+            <input name="address_type" type="radio" value="company_contract"/>
+            <span>
+             会社契約
+            </span>
+           </label>
+          </div>
+         </div>
+         <div class="field">
+          <label class="choice">
+           <input name="commute_change" type="checkbox"/>
+           <span>
+            通勤経路の変更
+           </span>
+          </label>
+         </div>
+         <div class="field">
+          <label for="nearest_station">
+           最寄り駅
+          </label>
+          <input id="nearest_station" name="nearest_station" type="text"/>
+         </div>
+         <div class="field">
+          <label for="new_address">
+           新住所
+          </label>
+          <textarea id="new_address" name="new_address" rows="3"></textarea>
+         </div>
+         <div class="field">
+          <label for="old_address">
+           旧住所
+          </label>
+          <textarea id="old_address" name="old_address" rows="3"></textarea>
+         </div>
+         <div class="actions">
+          <button class="btn primary" type="submit">
+           申請する
+          </button>
+          <a class="btn secondary" href="/apply">
+           申請メニューに戻る
+          </a>
+         </div>
+        </form>
+       </div>
+      </main>
+     </body>
+    </html>
     """
 
 
@@ -192,39 +332,76 @@ async def apply_address():
 @router.get("/apply/name", response_class=HTMLResponse)
 async def apply_name():
     return """
-    
-        <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>氏名変更申請</h2>
-            <form action="/apply/name/submit" method="post">
-    
-                <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
-                <input type="hidden" name="apply_date" value="{NOW}">
-    
-                <label>承認期限：</label>
-                <input type="date" name="approval_deadline"><br><br>
-    
-                <label>旧姓：</label>
-                <input type="text" name="old_name"><br><br>
-    
-                <label>新姓：</label>
-                <input type="text" name="new_name"><br><br>
-    
-                <label>変更理由：</label><br>
-                <textarea name="reason" rows="4"></textarea><br><br>
-    
-                <label>変更日：</label>
-                <input type="date" name="change_date"><br><br>
-    
-                <button type="submit">申請する</button>
-            </form>
-    
-            <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
-        </html>
-        
+    <!DOCTYPE html>
+    <html lang="ja">
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       氏名変更申請
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         氏名変更申請
+        </h1>
+        <p class="sub">
+         必要事項を入力してください
+        </p>
+       </header>
+       <div class="card">
+        <form action="/apply/name/submit" method="post">
+         <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+         <input name="apply_date" type="hidden" value="{NOW}"/>
+         <div class="field">
+          <label for="approval_deadline">
+           承認期限
+          </label>
+          <input id="approval_deadline" name="approval_deadline" type="date"/>
+         </div>
+         <div class="field">
+          <label for="old_name">
+           旧姓
+          </label>
+          <input id="old_name" name="old_name" type="text"/>
+         </div>
+         <div class="field">
+          <label for="new_name">
+           新姓
+          </label>
+          <input id="new_name" name="new_name" type="text"/>
+         </div>
+         <div class="field">
+          <label for="reason">
+           変更理由
+          </label>
+          <textarea id="reason" name="reason" rows="4"></textarea>
+         </div>
+         <div class="field">
+          <label for="change_date">
+           変更日
+          </label>
+          <input id="change_date" name="change_date" type="date"/>
+         </div>
+         <div class="actions">
+          <button class="btn primary" type="submit">
+           申請する
+          </button>
+          <a class="btn secondary" href="/apply">
+           申請メニューに戻る
+          </a>
+         </div>
+        </form>
+       </div>
+      </main>
+     </body>
+    </html>
     """
 
 
@@ -232,119 +409,276 @@ async def apply_name():
 @router.get("/apply/commute", response_class=HTMLResponse)
 async def apply_commute():
     return """
-    
-        <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>通勤定期代変更届</h2>
-            <form action="/apply/commute/submit" method="post">
-    
-                <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
-                <input type="hidden" name="apply_date" value="{NOW}">
-    
-                <label>承認期限：</label>
-                <input type="date" name="approval_deadline"><br><br>
-    
-                <label>居住地：</label>
-                <input type="text" name="residence"><br><br>
-    
-                <label>変更日：</label>
-                <input type="date" name="change_date"><br><br>
-    
-                <label class="radio-title">変更理由：</label>
-                <div class="radio-vertical">
-                    <label><input type="radio" name="change_reason" value="move"> 転居</label>
-                    <label><input type="radio" name="change_reason" value="transfer"> 転勤・異動</label>
-                    <label><input type="radio" name="change_reason" value="office_move"> 事務所移転</label>
-                    <label><input type="radio" name="change_reason" value="price_change"> 料金改定</label>
-                    <label><input type="radio" name="change_reason" value="route_change"> 経路変更</label>
-                    <label><input type="radio" name="change_reason" value="other"> その他</label>
-                </div>
-    
-                <label>その他（理由詳細）：</label>
-                <input type="text" name="reason_other"><br><br>
-    
-                <h3>新区間（電車１）</h3>
-                <label>路線名：</label>
-                <input type="text" name="train1_line"><br><br>
-    
-                <label>区間 開始：</label>
-                <input type="text" name="train1_start"><br><br>
-    
-                <label>区間 終了：</label>
-                <input type="text" name="train1_end"><br><br>
-    
-                <label>定期代：</label>
-                <input type="number" name="train1_price"><br><br>
-    
-                <h3>新区間（電車２）</h3>
-                <label>路線名：</label>
-                <input type="text" name="train2_line"><br><br>
-    
-                <label>区間 開始：</label>
-                <input type="text" name="train2_start"><br><br>
-    
-                <label>区間 終了：</label>
-                <input type="text" name="train2_end"><br><br>
-    
-                <label>定期代：</label>
-                <input type="number" name="train2_price"><br><br>
-    
-                <h3>新区間（電車３）</h3>
-                <label>路線名：</label>
-                <input type="text" name="train3_line"><br><br>
-    
-                <label>区間 開始：</label>
-                <input type="text" name="train3_start"><br><br>
-    
-                <label>区間 終了：</label>
-                <input type="text" name="train3_end"><br><br>
-    
-                <label>定期代：</label>
-                <input type="number" name="train3_price"><br><br>
-    
-                <h3>新区間（バス１）</h3>
-                <label>路線名：</label>
-                <input type="text" name="bus1_line"><br><br>
-    
-                <label>利用区間 開始：</label>
-                <input type="text" name="bus1_start"><br><br>
-    
-                <label>利用区間 終了：</label>
-                <input type="text" name="bus1_end"><br><br>
-    
-                <label>定期代：</label>
-                <input type="number" name="bus1_price"><br><br>
-    
-                <h3>交通用具利用の場合</h3>
-                <label class="radio-title">交通用具：</label>
-                <div class="radio-vertical">
-                    <label><input type="radio" name="vehicle_type" value="bicycle"> 自転車</label>
-                    <label><input type="radio" name="vehicle_type" value="bike"> バイク</label>
-                    <label><input type="radio" name="vehicle_type" value="car"> 乗用車</label>
-                </div>
-    
-                <label>利用区間 開始：</label>
-                <input type="text" name="vehicle_start"><br><br>
-    
-                <label>利用区間 終了：</label>
-                <input type="text" name="vehicle_end"><br><br>
-    
-                <label>利用料金：</label>
-                <input type="number" name="vehicle_price"><br><br>
-    
-                <h3>通勤定期代合計</h3>
-                <label>合計金額：</label>
-                <input type="number" name="total_price"><br><br>
-    
-                <button type="submit">申請する</button>
-            </form>
-    
-            <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
-        </html>
-        
+    <!DOCTYPE html>
+    <html lang="ja">
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       通勤定期代変更届
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         通勤定期代変更届
+        </h1>
+        <p class="sub">
+         必要事項を入力してください
+        </p>
+       </header>
+       <div class="card">
+        <form action="/apply/commute/submit" method="post">
+         <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+         <input name="apply_date" type="hidden" value="{NOW}"/>
+         <div class="field">
+          <label for="approval_deadline">
+           承認期限
+          </label>
+          <input id="approval_deadline" name="approval_deadline" type="date"/>
+         </div>
+         <div class="field">
+          <label for="residence">
+           居住地
+          </label>
+          <input id="residence" name="residence" type="text"/>
+         </div>
+         <div class="field">
+          <label for="change_date">
+           変更日
+          </label>
+          <input id="change_date" name="change_date" type="date"/>
+         </div>
+         <div aria-label="変更理由" class="field" role="group">
+          <span>
+           変更理由
+          </span>
+          <div class="choices">
+           <label class="choice">
+            <input name="change_reason" type="radio" value="move"/>
+            <span>
+             転居
+            </span>
+           </label>
+           <label class="choice">
+            <input name="change_reason" type="radio" value="transfer"/>
+            <span>
+             転勤・異動
+            </span>
+           </label>
+           <label class="choice">
+            <input name="change_reason" type="radio" value="office_move"/>
+            <span>
+             事務所移転
+            </span>
+           </label>
+           <label class="choice">
+            <input name="change_reason" type="radio" value="price_change"/>
+            <span>
+             料金改定
+            </span>
+           </label>
+           <label class="choice">
+            <input name="change_reason" type="radio" value="route_change"/>
+            <span>
+             経路変更
+            </span>
+           </label>
+           <label class="choice">
+            <input name="change_reason" type="radio" value="other"/>
+            <span>
+             その他
+            </span>
+           </label>
+          </div>
+         </div>
+         <div class="field">
+          <label for="reason_other">
+           その他（理由詳細）
+          </label>
+          <input id="reason_other" name="reason_other" type="text"/>
+         </div>
+         <h2 class="section-title">
+          新区間（電車１）
+         </h2>
+         <div class="field">
+          <label for="train1_line">
+           路線名
+          </label>
+          <input id="train1_line" name="train1_line" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train1_start">
+           区間 開始
+          </label>
+          <input id="train1_start" name="train1_start" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train1_end">
+           区間 終了
+          </label>
+          <input id="train1_end" name="train1_end" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train1_price">
+           定期代
+          </label>
+          <input id="train1_price" name="train1_price" type="number"/>
+         </div>
+         <h2 class="section-title">
+          新区間（電車２）
+         </h2>
+         <div class="field">
+          <label for="train2_line">
+           路線名
+          </label>
+          <input id="train2_line" name="train2_line" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train2_start">
+           区間 開始
+          </label>
+          <input id="train2_start" name="train2_start" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train2_end">
+           区間 終了
+          </label>
+          <input id="train2_end" name="train2_end" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train2_price">
+           定期代
+          </label>
+          <input id="train2_price" name="train2_price" type="number"/>
+         </div>
+         <h2 class="section-title">
+          新区間（電車３）
+         </h2>
+         <div class="field">
+          <label for="train3_line">
+           路線名
+          </label>
+          <input id="train3_line" name="train3_line" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train3_start">
+           区間 開始
+          </label>
+          <input id="train3_start" name="train3_start" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train3_end">
+           区間 終了
+          </label>
+          <input id="train3_end" name="train3_end" type="text"/>
+         </div>
+         <div class="field">
+          <label for="train3_price">
+           定期代
+          </label>
+          <input id="train3_price" name="train3_price" type="number"/>
+         </div>
+         <h2 class="section-title">
+          新区間（バス１）
+         </h2>
+         <div class="field">
+          <label for="bus1_line">
+           路線名
+          </label>
+          <input id="bus1_line" name="bus1_line" type="text"/>
+         </div>
+         <div class="field">
+          <label for="bus1_start">
+           利用区間 開始
+          </label>
+          <input id="bus1_start" name="bus1_start" type="text"/>
+         </div>
+         <div class="field">
+          <label for="bus1_end">
+           利用区間 終了
+          </label>
+          <input id="bus1_end" name="bus1_end" type="text"/>
+         </div>
+         <div class="field">
+          <label for="bus1_price">
+           定期代
+          </label>
+          <input id="bus1_price" name="bus1_price" type="number"/>
+         </div>
+         <h2 class="section-title">
+          交通用具利用の場合
+         </h2>
+         <div aria-label="交通用具" class="field" role="group">
+          <span>
+           交通用具
+          </span>
+          <div class="choices">
+           <label class="choice">
+            <input name="vehicle_type" type="radio" value="bicycle"/>
+            <span>
+             自転車
+            </span>
+           </label>
+           <label class="choice">
+            <input name="vehicle_type" type="radio" value="bike"/>
+            <span>
+             バイク
+            </span>
+           </label>
+           <label class="choice">
+            <input name="vehicle_type" type="radio" value="car"/>
+            <span>
+             乗用車
+            </span>
+           </label>
+          </div>
+         </div>
+         <div class="field">
+          <label for="vehicle_start">
+           利用区間 開始
+          </label>
+          <input id="vehicle_start" name="vehicle_start" type="text"/>
+         </div>
+         <div class="field">
+          <label for="vehicle_end">
+           利用区間 終了
+          </label>
+          <input id="vehicle_end" name="vehicle_end" type="text"/>
+         </div>
+         <div class="field">
+          <label for="vehicle_price">
+           利用料金
+          </label>
+          <input id="vehicle_price" name="vehicle_price" type="number"/>
+         </div>
+         <h2 class="section-title">
+          通勤定期代合計
+         </h2>
+         <div class="field">
+          <label for="total_price">
+           合計金額
+          </label>
+          <input id="total_price" name="total_price" type="number"/>
+         </div>
+         <div class="actions">
+          <button class="btn primary" type="submit">
+           申請する
+          </button>
+          <a class="btn secondary" href="/apply">
+           申請メニューに戻る
+          </a>
+         </div>
+        </form>
+       </div>
+      </main>
+     </body>
+    </html>
     """
 
 
@@ -352,42 +686,82 @@ async def apply_commute():
 @router.get("/apply/bank", response_class=HTMLResponse)
 async def apply_bank():
     return """
-    
-        <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>給与・賞与振込口座届</h2>
-            <form action="/apply/bank/submit" method="post">
-    
-                <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
-                <input type="hidden" name="apply_date" value="{NOW}">
-    
-                <label>承認期限：</label>
-                <input type="date" name="approval_deadline"><br><br>
-    
-                <label>銀行名：</label>
-                <input type="text" name="bank_name"><br><br>
-    
-                <label>銀行コード：</label>
-                <input type="text" name="bank_code"><br><br>
-    
-                <label>支店名：</label>
-                <input type="text" name="branch_name"><br><br>
-    
-                <label>支店コード：</label>
-                <input type="text" name="branch_code"><br><br>
-    
-                <label>口座番号：</label>
-                <input type="text" name="account_number"><br><br>
-    
-                <button type="submit">申請する</button>
-            </form>
-    
-            <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
-        </html>
-        
+    <!DOCTYPE html>
+    <html lang="ja">
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       給与・賞与振込口座届
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         給与・賞与振込口座届
+        </h1>
+        <p class="sub">
+         必要事項を入力してください
+        </p>
+       </header>
+       <div class="card">
+        <form action="/apply/bank/submit" method="post">
+         <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+         <input name="apply_date" type="hidden" value="{NOW}"/>
+         <div class="field">
+          <label for="approval_deadline">
+           承認期限
+          </label>
+          <input id="approval_deadline" name="approval_deadline" type="date"/>
+         </div>
+         <div class="field">
+          <label for="bank_name">
+           銀行名
+          </label>
+          <input id="bank_name" name="bank_name" type="text"/>
+         </div>
+         <div class="field">
+          <label for="bank_code">
+           銀行コード
+          </label>
+          <input id="bank_code" name="bank_code" type="text"/>
+         </div>
+         <div class="field">
+          <label for="branch_name">
+           支店名
+          </label>
+          <input id="branch_name" name="branch_name" type="text"/>
+         </div>
+         <div class="field">
+          <label for="branch_code">
+           支店コード
+          </label>
+          <input id="branch_code" name="branch_code" type="text"/>
+         </div>
+         <div class="field">
+          <label for="account_number">
+           口座番号
+          </label>
+          <input id="account_number" name="account_number" type="text"/>
+         </div>
+         <div class="actions">
+          <button class="btn primary" type="submit">
+           申請する
+          </button>
+          <a class="btn secondary" href="/apply">
+           申請メニューに戻る
+          </a>
+         </div>
+        </form>
+       </div>
+      </main>
+     </body>
+    </html>
     """
 
 
@@ -395,39 +769,83 @@ async def apply_bank():
 @router.get("/apply/late", response_class=HTMLResponse)
 async def apply_late():
     return """
-    
-        <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>遅刻早退届</h2>
-            <form action="/apply/late/submit" method="post">
-    
-                <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
-                <input type="hidden" name="apply_date" value="{NOW}">
-    
-                <label>承認期限：</label>
-                <input type="date" name="approval_deadline"><br><br>
-    
-                <label class="radio-title">内容：</label>
-                <div class="radio-vertical">
-                    <label><input type="radio" name="type" value="late"> 遅刻</label>
-                    <label><input type="radio" name="type" value="early"> 早退</label>
-                </div>
-    
-                <label>日時：</label>
-                <input type="datetime-local" name="datetime"><br><br>
-    
-                <label>理由：</label><br>
-                <textarea name="reason" rows="4"></textarea><br><br>
-    
-                <button type="submit">申請する</button>
-            </form>
-    
-            <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
-        </html>
-        
+    <!DOCTYPE html>
+    <html lang="ja">
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       遅刻早退届
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         遅刻早退届
+        </h1>
+        <p class="sub">
+         必要事項を入力してください
+        </p>
+       </header>
+       <div class="card">
+        <form action="/apply/late/submit" method="post">
+         <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+         <input name="apply_date" type="hidden" value="{NOW}"/>
+         <div class="field">
+          <label for="approval_deadline">
+           承認期限
+          </label>
+          <input id="approval_deadline" name="approval_deadline" type="date"/>
+         </div>
+         <div aria-label="内容" class="field" role="group">
+          <span>
+           内容
+          </span>
+          <div class="choices">
+           <label class="choice">
+            <input name="type" type="radio" value="late"/>
+            <span>
+             遅刻
+            </span>
+           </label>
+           <label class="choice">
+            <input name="type" type="radio" value="early"/>
+            <span>
+             早退
+            </span>
+           </label>
+          </div>
+         </div>
+         <div class="field">
+          <label for="datetime">
+           日時
+          </label>
+          <input id="datetime" name="datetime" type="datetime-local"/>
+         </div>
+         <div class="field">
+          <label for="reason">
+           理由
+          </label>
+          <textarea id="reason" name="reason" rows="4"></textarea>
+         </div>
+         <div class="actions">
+          <button class="btn primary" type="submit">
+           申請する
+          </button>
+          <a class="btn secondary" href="/apply">
+           申請メニューに戻る
+          </a>
+         </div>
+        </form>
+       </div>
+      </main>
+     </body>
+    </html>
     """
 
 
@@ -435,47 +853,75 @@ async def apply_late():
 @router.get("/apply/holidaywork", response_class=HTMLResponse)
 async def apply_holidaywork():
     return """
-    
-        <html>
-        <head>
-            <title>休日出勤申請</title>
-            <link rel="stylesheet" href="/static/style.css">
-        </head>
-        <body>
-            <h2>休日出勤申請</h2>
-    
-            <form action="/apply/holidaywork/submit" method="post">
-    
-                <!-- 申請者（非表示） -->
-                <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
-    
-                <!-- 申請日（非表示） -->
-                <input type="hidden" name="apply_date" value="{NOW}">
-    
-                <label>承認期限：</label>
-                <input type="date" name="approval_deadline"><br><br>
-    
-                <label>休日出勤日：</label>
-                <input type="date" name="holiday_work_date"><br><br>
-    
-                <label>振替休日：</label>
-                <input type="date" name="substitute_holiday"><br><br>
-    
-                <label>休日出勤時の業務内容：</label><br>
-                <textarea name="holiday_work_detail" rows="3"></textarea><br><br>
-    
-                <label>休日出勤の理由：</label><br>
-                <textarea name="holiday_work_reason" rows="4"></textarea><br><br>
-    
-                <button type="submit">申請する</button>
-            </form>
-    
-            <br><br>
-            <a href="/apply">
-                <button type="button">申請メニューに戻る</button>
-            </a>
-        </body>
-        </html>
-        
+    <!DOCTYPE html>
+    <html lang="ja">
+     <head>
+      <meta charset="utf-8"/>
+      <meta content="width=device-width,initial-scale=1" name="viewport"/>
+      <title>
+       休日出勤申請
+      </title>
+      <link href="/static/style.css" rel="stylesheet"/>
+     </head>
+     <body>
+      <main class="page">
+       <header class="header">
+        <div class="eyebrow">
+         APPLICATION
+        </div>
+        <h1>
+         休日出勤申請
+        </h1>
+        <p class="sub">
+         必要事項を入力してください
+        </p>
+       </header>
+       <div class="card">
+        <form action="/apply/holidaywork/submit" method="post">
+         <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+         <input name="apply_date" type="hidden" value="{NOW}"/>
+         <div class="field">
+          <label for="approval_deadline">
+           承認期限
+          </label>
+          <input id="approval_deadline" name="approval_deadline" type="date"/>
+         </div>
+         <div class="field">
+          <label for="holiday_work_date">
+           休日出勤日
+          </label>
+          <input id="holiday_work_date" name="holiday_work_date" type="date"/>
+         </div>
+         <div class="field">
+          <label for="substitute_holiday">
+           振替休日
+          </label>
+          <input id="substitute_holiday" name="substitute_holiday" type="date"/>
+         </div>
+         <div class="field">
+          <label for="holiday_work_detail">
+           休日出勤時の業務内容
+          </label>
+          <textarea id="holiday_work_detail" name="holiday_work_detail" rows="3"></textarea>
+         </div>
+         <div class="field">
+          <label for="holiday_work_reason">
+           休日出勤の理由
+          </label>
+          <textarea id="holiday_work_reason" name="holiday_work_reason" rows="4"></textarea>
+         </div>
+         <div class="actions">
+          <button class="btn primary" type="submit">
+           申請する
+          </button>
+          <a class="btn secondary" href="/apply">
+           申請メニューに戻る
+          </a>
+         </div>
+        </form>
+       </div>
+      </main>
+     </body>
+    </html>
     """
 
