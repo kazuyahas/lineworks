@@ -145,7 +145,24 @@ async def apply_leave(request: Request):
         }
     })();
     </script>
-    </body>
+    <script>
+(function () {
+  function initDates() {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadline = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const lastDay = new Date(deadline.getFullYear(), deadline.getMonth() + 1, 0).getDate();
+    deadline.setDate(Math.min(today.getDate(), lastDay));
+    const fmt = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    document.querySelectorAll('input[type="date"]').forEach(input => {
+      if (!input.value) input.value = fmt(input.name === 'approval_deadline' ? deadline : today);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDates);
+  else initDates();
+})();
+</script>
+</body>
     </html>
     """
     return HTMLResponse(html.replace("__CSRF__", csrf_token), headers={"Cache-Control":"no-store"})
@@ -197,7 +214,24 @@ async def apply_address():
     
             <br><br>
             <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
+        <script>
+(function () {
+  function initDates() {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadline = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const lastDay = new Date(deadline.getFullYear(), deadline.getMonth() + 1, 0).getDate();
+    deadline.setDate(Math.min(today.getDate(), lastDay));
+    const fmt = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    document.querySelectorAll('input[type="date"]').forEach(input => {
+      if (!input.value) input.value = fmt(input.name === 'approval_deadline' ? deadline : today);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDates);
+  else initDates();
+})();
+</script>
+</body>
         </html>
         
     """
@@ -237,7 +271,24 @@ async def apply_name():
     
             <br><br>
             <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
+        <script>
+(function () {
+  function initDates() {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadline = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const lastDay = new Date(deadline.getFullYear(), deadline.getMonth() + 1, 0).getDate();
+    deadline.setDate(Math.min(today.getDate(), lastDay));
+    const fmt = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    document.querySelectorAll('input[type="date"]').forEach(input => {
+      if (!input.value) input.value = fmt(input.name === 'approval_deadline' ? deadline : today);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDates);
+  else initDates();
+})();
+</script>
+</body>
         </html>
         
     """
@@ -357,7 +408,24 @@ async def apply_commute():
     
             <br><br>
             <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
+        <script>
+(function () {
+  function initDates() {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadline = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const lastDay = new Date(deadline.getFullYear(), deadline.getMonth() + 1, 0).getDate();
+    deadline.setDate(Math.min(today.getDate(), lastDay));
+    const fmt = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    document.querySelectorAll('input[type="date"]').forEach(input => {
+      if (!input.value) input.value = fmt(input.name === 'approval_deadline' ? deadline : today);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDates);
+  else initDates();
+})();
+</script>
+</body>
         </html>
         
     """
@@ -400,7 +468,24 @@ async def apply_bank():
     
             <br><br>
             <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
+        <script>
+(function () {
+  function initDates() {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadline = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const lastDay = new Date(deadline.getFullYear(), deadline.getMonth() + 1, 0).getDate();
+    deadline.setDate(Math.min(today.getDate(), lastDay));
+    const fmt = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    document.querySelectorAll('input[type="date"]').forEach(input => {
+      if (!input.value) input.value = fmt(input.name === 'approval_deadline' ? deadline : today);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDates);
+  else initDates();
+})();
+</script>
+</body>
         </html>
         
     """
@@ -440,7 +525,24 @@ async def apply_late():
     
             <br><br>
             <a href="/apply"><button type="button">申請メニューに戻る</button></a>
-        </body>
+        <script>
+(function () {
+  function initDates() {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadline = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const lastDay = new Date(deadline.getFullYear(), deadline.getMonth() + 1, 0).getDate();
+    deadline.setDate(Math.min(today.getDate(), lastDay));
+    const fmt = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    document.querySelectorAll('input[type="date"]').forEach(input => {
+      if (!input.value) input.value = fmt(input.name === 'approval_deadline' ? deadline : today);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDates);
+  else initDates();
+})();
+</script>
+</body>
         </html>
         
     """
@@ -489,7 +591,24 @@ async def apply_holidaywork():
             <a href="/apply">
                 <button type="button">申請メニューに戻る</button>
             </a>
-        </body>
+        <script>
+(function () {
+  function initDates() {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadline = new Date(today.getFullYear(), today.getMonth() + 3, 1);
+    const lastDay = new Date(deadline.getFullYear(), deadline.getMonth() + 1, 0).getDate();
+    deadline.setDate(Math.min(today.getDate(), lastDay));
+    const fmt = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    document.querySelectorAll('input[type="date"]').forEach(input => {
+      if (!input.value) input.value = fmt(input.name === 'approval_deadline' ? deadline : today);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDates);
+  else initDates();
+})();
+</script>
+</body>
         </html>
         
     """
