@@ -1,5 +1,6 @@
 """申請者本人の休暇申請一覧。既存の apply.py と leave_submit.py は変更しない。"""
 import os
+import secrets
 from html import escape
 from urllib.parse import urlencode
 
@@ -82,6 +83,11 @@ def my_leave_requests(request: Request, page: int = Query(default=1, ge=1, le=10
     if not database_url:
         raise HTTPException(status_code=503, detail='DATABASE_URLが未設定です')
 
+    csrf = request.session.get('withdraw_csrf')
+    if not isinstance(csrf, str):
+        csrf = secrets.token_urlsafe(32)
+        request.session['withdraw_csrf'] = csrf
+
     offset = (page - 1) * PAGE_SIZE
     try:
         with psycopg.connect(database_url, row_factory=dict_row, connect_timeout=10) as conn:
@@ -115,10 +121,15 @@ def my_leave_requests(request: Request, page: int = Query(default=1, ge=1, le=10
         for row in rows:
             status = row['status']
             label = STATUSES.get(status, status)
-            applied = row['applied_at'].astimezone().strftime('%Y/%m/%d %H:%M') if row['applied_at'] else ''
+            applied = row['applied_at'].strftime('%Y/%m/%d %H:%M') if row['applied_at'] else ''
             decision = ''
             if row['decision_comment']:
                 decision = f'<dt>承認者コメント</dt><dd>{text(row["decision_comment"])}</dd>'
+            withdraw = (f'''<form method="post" action="/apply/leave/{row['request_id']}/withdraw"
+                onsubmit="return confirm('この申請を取り下げますか？');">
+                <input type="hidden" name="csrf_token" value="{text(csrf)}">
+                <button type="submit" class="btn secondary">取り下げる</button>
+                </form>''' if status == 'PENDING' else '')
             cards.append(f'''<article class="request-card">
               <div class="request-head"><span class="request-number">申請番号：{row['request_id']}</span>
                 <span class="status {text(status)}">{text(label)}</span></div>
@@ -132,6 +143,7 @@ def my_leave_requests(request: Request, page: int = Query(default=1, ge=1, le=10
                 <dt>理由</dt><dd>{text(row['reason'])}</dd>
                 {decision}
               </dl>
+              {withdraw}
             </article>''')
         content = '<div class="request-list">' + '\n'.join(cards) + '</div>'
 
