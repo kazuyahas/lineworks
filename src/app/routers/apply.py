@@ -10,37 +10,25 @@ router = APIRouter()
 # /apply
 @router.get("/apply", response_class=HTMLResponse)
 async def apply_top():
-    return """
-    
-        <html>
-        <head>
-            <title>申請メニュー</title>
-            <link rel="stylesheet" href="/static/style.css">
-            <script>
-                function closeWindow() {
-                    window.open('about:blank','_self').close();
-                }
-            </script>
-        </head>
-        <body>
-            <h2>申請メニュー</h2>
-    
-            <a href="/apply/leave"><button>休暇申請</button></a><br>
-            <a href="/apply/address"><button>住所変更申請</button></a><br>
-            <a href="/apply/name"><button>氏名変更申請</button></a><br>
-            <a href="/apply/commute"><button>通勤定期代変更届</button></a><br>
-            <a href="/apply/bank"><button>給与・賞与振込口座届</button></a><br>
-            <a href="/apply/late"><button>遅刻早退届</button></a><br>
-            <a href="/apply/holidaywork"><button>休日出勤申請</button></a><br>
-    
-            <a href="/apply/my"><button type="button">自分の申請一覧</button></a><br>
-    <a href="/apply/approvals"><button type="button">承認待ち一覧</button></a><br>
-            <br><br>
-            <button type="button" onclick="closeWindow()">閉じる</button>
-        </body>
-        </html>
-        
-    """
+    return """<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>申請メニュー</title><link rel="stylesheet" href="/static/style.css?v=20261219c">
+</head><body><main class="page">
+<header class="header"><div class="eyebrow">APPLICATION</div><h1>申請メニュー</h1><p class="sub">申請内容を選択してください。</p></header>
+<nav class="menu" aria-label="申請メニュー">
+        <a class="menu-link" href="/apply/leave"><span>休暇申請</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/address"><span>住所変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/name"><span>氏名変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/commute"><span>通勤定期代変更届</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/bank"><span>給与・賞与振込口座届</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/late"><span>遅刻早退届</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/holidaywork"><span>休日出勤申請</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/my"><span>自分の申請一覧</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a class="menu-link" href="/apply/approvals"><span>承認待ち一覧</span><span class="arrow" aria-hidden="true">›</span></a>
+</nav><div class="actions"><button class="btn secondary" type="button" onclick="window.close()">閉じる</button></div>
+<p class="note">閉じるボタンが動作しない場合はブラウザの戻る操作をご利用ください。</p>
+</main></body></html>"""
 
 
 # /apply/leave
