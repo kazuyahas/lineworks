@@ -6,6 +6,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.routers import apply
 from app.routers import admin_menu
+from app.routers import admin_users
 from app.routers import oauth_login
 from app.services.auth import get_access_token
 
@@ -57,7 +58,9 @@ async def startup_event():
 
 app.include_router(apply.router)
 app.include_router(admin_menu.router)
+app.include_router(admin_users.router)
 app.include_router(oauth_login.router)
+
 
 
 # =====================================
