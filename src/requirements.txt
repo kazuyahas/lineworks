@@ -9,3 +9,5 @@ PyJWT
 jinja2
 cryptography
 requests
+PyJWT[crypto]
+itsdangerous
