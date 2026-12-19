@@ -10,6 +10,7 @@ from app.routers import admin_users
 from app.routers import approvers_api
 from app.routers import oauth_login
 from app.routers import leave_submit
+from app.routers import leave_views
 from app.services.auth import get_access_token
 
 
@@ -66,6 +67,8 @@ app.include_router(approvers_api.router)
 app.include_router(oauth_login.router)
 # 休暇申請登録・完了画面
 app.include_router(leave_submit.router)
+# 休暇申請_一覧表示
+app.include_router(leave_views.router)
 
 
 
