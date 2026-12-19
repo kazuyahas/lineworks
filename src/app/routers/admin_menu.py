@@ -3,8 +3,6 @@ from app.services.bot import register_persistent_menu
 from app.services.bot import start_work_persistent_menu
 
 router = APIRouter()
-PC_URL = "https://lineworks-1.onrender.com/apply"
-LIST_URL = "https://lineworks-1.onrender.com/apply"
 
 MENU_DATA = {
     "content": {
@@ -18,7 +16,8 @@ MENU_DATA = {
     }
 }
 
-
+# 固定メニュー登録用api
+# 初回のみtest.httpのpostを実行すると登録可能
 @router.post("/admin/register_menu")
 async def register_menu(request: Request):
     token = request.app.state.access_token

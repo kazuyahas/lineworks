@@ -14,3 +14,10 @@ async def startup_event():
 
 app.include_router(apply.router)
 app.include_router(admin_menu.router)
+
+# =====================================
+# Render スリープ防止用API
+# =====================================
+@app.get("/health")
+async def health_check():
+    return {"status": "ok"}

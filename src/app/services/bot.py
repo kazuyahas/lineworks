@@ -4,6 +4,9 @@ import json
 
 BASE_API_URL = "https://www.worksapis.com/v1.0"
 
+# 固定メニュー登録
+# 管理者用apiでtest.httpでpostすると固定メニューをbotに登録する
+# 固定メニュー変更時に１回のみ実施
 def register_persistent_menu(menu_data: dict, token: str):
     bot_no = os.environ["LINEWORKS_BOT_NO"]
     url = f"{BASE_API_URL}/bots/{bot_no}/persistentmenu"

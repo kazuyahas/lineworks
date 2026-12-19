@@ -2,5 +2,5 @@
 ### 申請画面のリンクボタン追加用
 #POST https://lineworks-ib4q.onrender.com/admin/register_menu
 #Content-Type: application/json
-POST https://lineworks-ib4q.onrender.com/admin/start_work_menu
+POST https://lineworks-1.onrender.com/admin/start_work_menu
 Content-Type: application/json
