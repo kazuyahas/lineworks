@@ -1,54 +1,56 @@
-from fastapi import APIRouter
+import secrets
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
 from fastapi.responses import HTMLResponse
 
 router = APIRouter()
 
 # 休暇申請画面のみ変更。その他の申請画面は従来のままです。
 
-# =====================================
-# 申請トップ（スマホ・PC対応）
-# =====================================
+# /apply
 @router.get("/apply", response_class=HTMLResponse)
 async def apply_top():
-    return """<!doctype html>
-<html lang="ja">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>申請メニュー</title>
-    <link rel="stylesheet" href="/static/style.css?v=20261219b">
-</head>
-<body>
-<main class="page">
-    <header class="header">
-        <div class="eyebrow">APPLICATION</div>
-        <h1>申請メニュー</h1>
-        <p class="sub">申請内容を選択してください。</p>
-    </header>
-    <nav class="menu" aria-label="申請メニュー">
-        <a class="menu-link" href="/apply/leave"><span>休暇申請</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/address"><span>住所変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/name"><span>氏名変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/commute"><span>通勤定期代変更届</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/bank"><span>給与・賞与振込口座届</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/late"><span>遅刻早退届</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/holidaywork"><span>休日出勤申請</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/my"><span>自分の申請一覧</span><span class="arrow" aria-hidden="true">›</span></a>
-        <a class="menu-link" href="/apply/approvals"><span>承認待ち一覧</span><span class="arrow" aria-hidden="true">›</span></a>
-    </nav>
-    <div class="actions">
-        <button class="btn secondary" type="button" onclick="window.close()">閉じる</button>
-    </div>
-    <p class="note">閉じるボタンが動作しない場合はブラウザの戻る操作をご利用ください。</p>
-</main>
-</body>
-</html>"""
+    return """
+    
+        <html>
+        <head>
+            <title>申請メニュー</title>
+            <link rel="stylesheet" href="/static/style.css">
+            <script>
+                function closeWindow() {
+                    window.open('about:blank','_self').close();
+                }
+            </script>
+        </head>
+        <body>
+            <h2>申請メニュー</h2>
+    
+            <a href="/apply/leave"><button>休暇申請</button></a><br>
+            <a href="/apply/address"><button>住所変更申請</button></a><br>
+            <a href="/apply/name"><button>氏名変更申請</button></a><br>
+            <a href="/apply/commute"><button>通勤定期代変更届</button></a><br>
+            <a href="/apply/bank"><button>給与・賞与振込口座届</button></a><br>
+            <a href="/apply/late"><button>遅刻早退届</button></a><br>
+            <a href="/apply/holidaywork"><button>休日出勤申請</button></a><br>
+    
+            <a href="/apply/my"><button type="button">自分の申請一覧</button></a><br>
+    <a href="/apply/approvals"><button type="button">承認待ち一覧</button></a><br>
+            <br><br>
+            <button type="button" onclick="closeWindow()">閉じる</button>
+        </body>
+        </html>
+        
+    """
 
 
 # /apply/leave
 @router.get("/apply/leave", response_class=HTMLResponse)
-async def apply_leave():
-    return """
+async def apply_leave(request: Request):
+    if not request.session.get("user_id"):
+        return RedirectResponse("/auth/login", status_code=303)
+    csrf_token = secrets.token_urlsafe(32)
+    request.session["leave_csrf"] = csrf_token
+    html = """
     <!doctype html>
     <html lang="ja">
     <head>
@@ -67,6 +69,7 @@ async def apply_leave():
         <section class="card">
             <!-- API連携前: POST先は今後作成する /apply/leave/submit -->
             <form action="/apply/leave/submit" method="post">
+            <input type="hidden" name="csrf_token" value="__CSRF__">
                 <!-- 申請者IDはフォームに入れず、サーバー側でOAuthセッションから取得する -->
                 <!-- POSTのCSRFトークンはAPI実装時に追加する -->
                 <div class="field">
@@ -157,6 +160,7 @@ async def apply_leave():
     </body>
     </html>
     """
+    return HTMLResponse(html.replace("__CSRF__", csrf_token), headers={"Cache-Control":"no-store"})
 
 
 # /apply/address
