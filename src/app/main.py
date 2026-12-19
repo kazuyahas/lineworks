@@ -1,23 +1,69 @@
+import os
+
 from fastapi import FastAPI
-from app.routers import apply
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.routers import apply
 from app.routers import admin_menu
+from app.routers import oauth_login
 from app.services.auth import get_access_token
 
-app = FastAPI()
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
-# ★ 起動時にアクセストークンをセットする
+# =====================================
+# FastAPI 初期化
+# =====================================
+
+app = FastAPI()
+
+
+# =====================================
+# セッション管理
+# =====================================
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.environ["SESSION_SECRET"],
+    session_cookie="lw_session",
+    max_age=3600,
+    same_site="lax",
+    https_only=True
+)
+
+
+# =====================================
+# 静的ファイル
+# =====================================
+
+app.mount(
+    "/static",
+    StaticFiles(directory="app/static"),
+    name="static"
+)
+
+
+# =====================================
+# LINE WORKS Bot用アクセストークン
+# =====================================
+
 @app.on_event("startup")
 async def startup_event():
     app.state.access_token = get_access_token()
 
+
+# =====================================
+# ルーター登録
+# =====================================
+
 app.include_router(apply.router)
 app.include_router(admin_menu.router)
+app.include_router(oauth_login.router)
+
 
 # =====================================
 # Render スリープ防止用API
 # =====================================
+
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
