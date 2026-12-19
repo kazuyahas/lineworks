@@ -14,4 +14,4 @@ jobs:
         run: |
           curl --fail --silent --show-error \
             --max-time 60 \
-            https://lineworks-1.onrender.com/health
+            https://lineworks-1.onrender.com/health/
