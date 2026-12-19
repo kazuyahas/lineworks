@@ -106,44 +106,30 @@ async def apply_leave():
         </section>
     </main>
     <script>
-    // LINE WORKS内部ブラウザでのログイン状態も確認する。
-    // 401時に自動リダイレクトを繰り返すとループする可能性があるため、
-    // ログインボタンを表示してユーザー操作で再認証する。
+    // スマホのLINE WORKS内部ブラウザも考慮し、認証エラー時はログインリンクを表示する。
     (async () => {
         const select = document.getElementById('approver_id');
         const button = document.getElementById('submit_button');
         const message = document.getElementById('approver_message');
         select.disabled = true;
         button.disabled = true;
-
-        function showLogin() {
-            message.replaceChildren();
-            message.append('ログイン状態を確認できません。 ');
-            const link = document.createElement('a');
-            link.href = '/auth/login';
-            link.textContent = 'LINE WORKSでログインする';
-            message.append(link);
-        }
-
         try {
             const response = await fetch('/api/approvers', {
                 credentials: 'same-origin',
                 cache: 'no-store'
             });
-
             if (response.status === 401) {
-                showLogin();
+                message.replaceChildren();
+                message.append('ログインが必要です。 ');
+                const link = document.createElement('a');
+                link.href = '/auth/login';
+                link.textContent = 'LINE WORKSでログイン';
+                message.append(link);
                 return;
             }
-            if (!response.ok) {
-                throw new Error('HTTP ' + response.status);
-            }
-
+            if (!response.ok) throw new Error('HTTP ' + response.status);
             const approvers = await response.json();
-            if (!Array.isArray(approvers)) {
-                throw new Error('承認者一覧の形式が不正です');
-            }
-
+            if (!Array.isArray(approvers)) throw new Error('Invalid response');
             select.replaceChildren(new Option('承認者を選択してください', ''));
             for (const person of approvers) {
                 if (typeof person.user_id === 'string' &&
@@ -153,16 +139,13 @@ async def apply_leave():
                 }
             }
             if (select.options.length <= 1) {
-                message.textContent = '選択できる承認者が登録されていません。';
+                message.textContent = '選択可能な承認者が登録されていません。';
                 return;
             }
-
             select.disabled = false;
             button.disabled = false;
             message.textContent = '';
         } catch (error) {
-            select.disabled = true;
-            button.disabled = true;
             message.textContent = '承認者一覧を取得できません。再度画面を開いてください。';
         }
     })();
