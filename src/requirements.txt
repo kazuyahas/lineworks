@@ -11,3 +11,4 @@ cryptography
 requests
 PyJWT[crypto]
 itsdangerous
+psycopg[binary]>=3.2,<4
