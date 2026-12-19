@@ -174,10 +174,21 @@ async def apply_address():
     return """
     
         <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>住所変更申請</h2>
-            <form action="/apply/address/submit" method="post">
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>住所変更申請</title><link rel="stylesheet" href="/static/style.css?v=20261219d"><style>
+.legacy-form {width:100%;min-width:0;}
+.legacy-form > br {display:none;}
+.legacy-form > label:not(.radio-title) {display:block;font-weight:700;margin:18px 0 7px;}
+.legacy-form > input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]),
+.legacy-form > textarea {display:block;width:100%;min-width:0;max-width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;}
+.legacy-form > input[type="checkbox"] {width:20px;height:20px;}
+.legacy-form .radio-title {display:block;margin:18px 0 8px;font-weight:700;}
+.legacy-form h3 {margin:24px 0 12px;padding-bottom:6px;border-bottom:1px solid #dbe5f1;}
+.legacy-form button[type="submit"] {margin-top:24px;}
+.card > a.btn {margin-top:14px;}
+</style></head>
+        <body><main class="page"><header class="header"><div class="eyebrow">APPLICATION</div><h1>住所変更申請</h1></header><section class="card">
+            
+            <form class="legacy-form" action="/apply/address/submit" method="post">
     
                 <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
                 <input type="hidden" name="apply_date" value="{NOW}">
@@ -209,11 +220,11 @@ async def apply_address():
                 <label>旧住所：</label><br>
                 <textarea name="old_address" rows="3"></textarea><br><br>
     
-                <button type="submit">申請する</button>
+                <button class="btn primary" type="submit">申請する</button>
             </form>
     
             <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
+            <a class="btn secondary" href="/apply">申請メニューに戻る</a>
         <script>
 (function () {
   function initDates() {
@@ -231,7 +242,7 @@ async def apply_address():
   else initDates();
 })();
 </script>
-</body>
+</section></main></body>
         </html>
         
     """
@@ -243,10 +254,21 @@ async def apply_name():
     return """
     
         <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>氏名変更申請</h2>
-            <form action="/apply/name/submit" method="post">
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>氏名変更申請</title><link rel="stylesheet" href="/static/style.css?v=20261219d"><style>
+.legacy-form {width:100%;min-width:0;}
+.legacy-form > br {display:none;}
+.legacy-form > label:not(.radio-title) {display:block;font-weight:700;margin:18px 0 7px;}
+.legacy-form > input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]),
+.legacy-form > textarea {display:block;width:100%;min-width:0;max-width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;}
+.legacy-form > input[type="checkbox"] {width:20px;height:20px;}
+.legacy-form .radio-title {display:block;margin:18px 0 8px;font-weight:700;}
+.legacy-form h3 {margin:24px 0 12px;padding-bottom:6px;border-bottom:1px solid #dbe5f1;}
+.legacy-form button[type="submit"] {margin-top:24px;}
+.card > a.btn {margin-top:14px;}
+</style></head>
+        <body><main class="page"><header class="header"><div class="eyebrow">APPLICATION</div><h1>氏名変更申請</h1></header><section class="card">
+            
+            <form class="legacy-form" action="/apply/name/submit" method="post">
     
                 <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
                 <input type="hidden" name="apply_date" value="{NOW}">
@@ -266,11 +288,11 @@ async def apply_name():
                 <label>変更日：</label>
                 <input type="date" name="change_date"><br><br>
     
-                <button type="submit">申請する</button>
+                <button class="btn primary" type="submit">申請する</button>
             </form>
     
             <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
+            <a class="btn secondary" href="/apply">申請メニューに戻る</a>
         <script>
 (function () {
   function initDates() {
@@ -288,7 +310,7 @@ async def apply_name():
   else initDates();
 })();
 </script>
-</body>
+</section></main></body>
         </html>
         
     """
@@ -300,10 +322,21 @@ async def apply_commute():
     return """
     
         <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>通勤定期代変更届</h2>
-            <form action="/apply/commute/submit" method="post">
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>通勤定期代変更届</title><link rel="stylesheet" href="/static/style.css?v=20261219d"><style>
+.legacy-form {width:100%;min-width:0;}
+.legacy-form > br {display:none;}
+.legacy-form > label:not(.radio-title) {display:block;font-weight:700;margin:18px 0 7px;}
+.legacy-form > input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]),
+.legacy-form > textarea {display:block;width:100%;min-width:0;max-width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;}
+.legacy-form > input[type="checkbox"] {width:20px;height:20px;}
+.legacy-form .radio-title {display:block;margin:18px 0 8px;font-weight:700;}
+.legacy-form h3 {margin:24px 0 12px;padding-bottom:6px;border-bottom:1px solid #dbe5f1;}
+.legacy-form button[type="submit"] {margin-top:24px;}
+.card > a.btn {margin-top:14px;}
+</style></head>
+        <body><main class="page"><header class="header"><div class="eyebrow">APPLICATION</div><h1>通勤定期代変更届</h1></header><section class="card">
+            
+            <form class="legacy-form" action="/apply/commute/submit" method="post">
     
                 <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
                 <input type="hidden" name="apply_date" value="{NOW}">
@@ -403,11 +436,11 @@ async def apply_commute():
                 <label>合計金額：</label>
                 <input type="number" name="total_price"><br><br>
     
-                <button type="submit">申請する</button>
+                <button class="btn primary" type="submit">申請する</button>
             </form>
     
             <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
+            <a class="btn secondary" href="/apply">申請メニューに戻る</a>
         <script>
 (function () {
   function initDates() {
@@ -425,7 +458,7 @@ async def apply_commute():
   else initDates();
 })();
 </script>
-</body>
+</section></main></body>
         </html>
         
     """
@@ -437,10 +470,21 @@ async def apply_bank():
     return """
     
         <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>給与・賞与振込口座届</h2>
-            <form action="/apply/bank/submit" method="post">
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>給与・賞与振込口座届</title><link rel="stylesheet" href="/static/style.css?v=20261219d"><style>
+.legacy-form {width:100%;min-width:0;}
+.legacy-form > br {display:none;}
+.legacy-form > label:not(.radio-title) {display:block;font-weight:700;margin:18px 0 7px;}
+.legacy-form > input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]),
+.legacy-form > textarea {display:block;width:100%;min-width:0;max-width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;}
+.legacy-form > input[type="checkbox"] {width:20px;height:20px;}
+.legacy-form .radio-title {display:block;margin:18px 0 8px;font-weight:700;}
+.legacy-form h3 {margin:24px 0 12px;padding-bottom:6px;border-bottom:1px solid #dbe5f1;}
+.legacy-form button[type="submit"] {margin-top:24px;}
+.card > a.btn {margin-top:14px;}
+</style></head>
+        <body><main class="page"><header class="header"><div class="eyebrow">APPLICATION</div><h1>給与・賞与振込口座届</h1></header><section class="card">
+            
+            <form class="legacy-form" action="/apply/bank/submit" method="post">
     
                 <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
                 <input type="hidden" name="apply_date" value="{NOW}">
@@ -463,11 +507,11 @@ async def apply_bank():
                 <label>口座番号：</label>
                 <input type="text" name="account_number"><br><br>
     
-                <button type="submit">申請する</button>
+                <button class="btn primary" type="submit">申請する</button>
             </form>
     
             <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
+            <a class="btn secondary" href="/apply">申請メニューに戻る</a>
         <script>
 (function () {
   function initDates() {
@@ -485,7 +529,7 @@ async def apply_bank():
   else initDates();
 })();
 </script>
-</body>
+</section></main></body>
         </html>
         
     """
@@ -497,10 +541,21 @@ async def apply_late():
     return """
     
         <html>
-        <head><link rel="stylesheet" href="/static/style.css"></head>
-        <body>
-            <h2>遅刻早退届</h2>
-            <form action="/apply/late/submit" method="post">
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>遅刻早退届</title><link rel="stylesheet" href="/static/style.css?v=20261219d"><style>
+.legacy-form {width:100%;min-width:0;}
+.legacy-form > br {display:none;}
+.legacy-form > label:not(.radio-title) {display:block;font-weight:700;margin:18px 0 7px;}
+.legacy-form > input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]),
+.legacy-form > textarea {display:block;width:100%;min-width:0;max-width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;}
+.legacy-form > input[type="checkbox"] {width:20px;height:20px;}
+.legacy-form .radio-title {display:block;margin:18px 0 8px;font-weight:700;}
+.legacy-form h3 {margin:24px 0 12px;padding-bottom:6px;border-bottom:1px solid #dbe5f1;}
+.legacy-form button[type="submit"] {margin-top:24px;}
+.card > a.btn {margin-top:14px;}
+</style></head>
+        <body><main class="page"><header class="header"><div class="eyebrow">APPLICATION</div><h1>遅刻早退届</h1></header><section class="card">
+            
+            <form class="legacy-form" action="/apply/late/submit" method="post">
     
                 <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
                 <input type="hidden" name="apply_date" value="{NOW}">
@@ -520,11 +575,11 @@ async def apply_late():
                 <label>理由：</label><br>
                 <textarea name="reason" rows="4"></textarea><br><br>
     
-                <button type="submit">申請する</button>
+                <button class="btn primary" type="submit">申請する</button>
             </form>
     
             <br><br>
-            <a href="/apply"><button type="button">申請メニューに戻る</button></a>
+            <a class="btn secondary" href="/apply">申請メニューに戻る</a>
         <script>
 (function () {
   function initDates() {
@@ -542,7 +597,7 @@ async def apply_late():
   else initDates();
 })();
 </script>
-</body>
+</section></main></body>
         </html>
         
     """
@@ -554,14 +609,22 @@ async def apply_holidaywork():
     return """
     
         <html>
-        <head>
-            <title>休日出勤申請</title>
-            <link rel="stylesheet" href="/static/style.css">
-        </head>
-        <body>
-            <h2>休日出勤申請</h2>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>休日出勤申請</title><link rel="stylesheet" href="/static/style.css?v=20261219d"><style>
+.legacy-form {width:100%;min-width:0;}
+.legacy-form > br {display:none;}
+.legacy-form > label:not(.radio-title) {display:block;font-weight:700;margin:18px 0 7px;}
+.legacy-form > input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]),
+.legacy-form > textarea {display:block;width:100%;min-width:0;max-width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;}
+.legacy-form > input[type="checkbox"] {width:20px;height:20px;}
+.legacy-form .radio-title {display:block;margin:18px 0 8px;font-weight:700;}
+.legacy-form h3 {margin:24px 0 12px;padding-bottom:6px;border-bottom:1px solid #dbe5f1;}
+.legacy-form button[type="submit"] {margin-top:24px;}
+.card > a.btn {margin-top:14px;}
+</style></head>
+        <body><main class="page"><header class="header"><div class="eyebrow">APPLICATION</div><h1>休日出勤申請</h1></header><section class="card">
+            
     
-            <form action="/apply/holidaywork/submit" method="post">
+            <form class="legacy-form" action="/apply/holidaywork/submit" method="post">
     
                 <!-- 申請者（非表示） -->
                 <input type="hidden" name="applicant_id" value="USER_ID_PLACEHOLDER">
@@ -584,13 +647,11 @@ async def apply_holidaywork():
                 <label>休日出勤の理由：</label><br>
                 <textarea name="holiday_work_reason" rows="4"></textarea><br><br>
     
-                <button type="submit">申請する</button>
+                <button class="btn primary" type="submit">申請する</button>
             </form>
     
             <br><br>
-            <a href="/apply">
-                <button type="button">申請メニューに戻る</button>
-            </a>
+            <a class="btn secondary" href="/apply">申請メニューに戻る</a>
         <script>
 (function () {
   function initDates() {
@@ -608,7 +669,7 @@ async def apply_holidaywork():
   else initDates();
 })();
 </script>
-</body>
+</section></main></body>
         </html>
         
     """
