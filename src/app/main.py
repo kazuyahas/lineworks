@@ -19,6 +19,7 @@ from app.routers import address_edit, address_withdraw
 from app.routers import name_change_submit
 from app.routers import name_edit, name_withdraw
 from app.routers import commute_workflow
+from app.routers import bank_submit
 from app.services.auth import get_access_token
 
 
@@ -89,6 +90,8 @@ app.include_router(name_edit.router)
 app.include_router(name_withdraw.router)
 #交通費変更申請
 app.include_router(commute_workflow.router)
+#口座変更申請
+app.include_router(bank_submit.router)
 
 # =====================================
 # Render スリープ防止用API
