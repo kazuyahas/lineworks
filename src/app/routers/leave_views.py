@@ -1,8 +1,11 @@
-"""申請者本人の休暇申請一覧。既存の apply.py と leave_submit.py は変更しない。"""
+"""本人の休暇申請一覧: ステータス・申請日・休暇種類フィルタ、取り下げフォーム付き。"""
 import os
 import secrets
+from datetime import datetime, date, timedelta
+from calendar import monthrange
 from html import escape
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import psycopg
 from psycopg.rows import dict_row
@@ -11,147 +14,133 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter()
 PAGE_SIZE = 20
-LEAVE_TYPES = {
-    'paid': '有給休暇',
-    'summer': '夏季休暇',
-    'special': '特別休暇',
-    'absence': '欠勤',
-}
-STATUSES = {
-    'PENDING': '承認待ち',
-    'APPROVED': '承認済み',
-    'REJECTED': '却下',
-    'WITHDRAWN': '取り下げ',
-}
+STATUSES = {'PENDING': '申請中', 'APPROVED': '承認済み', 'REJECTED': '却下', 'WITHDRAWN': '取り下げ'}
+LEAVE_TYPES = {'paid': '有給休暇', 'summer': '夏季休暇', 'special': '特別休暇', 'absence': '欠勤'}
+PERIODS = {'3m': '直近3か月', '1y': '1年以内', 'all': '全期間'}
 
 
-def text(value):
+def h(value):
     return escape(str(value if value is not None else ''), quote=True)
 
 
-def page_shell(title, content):
-    return f'''<!doctype html>
-<html lang="ja">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{text(title)}</title>
-  <link rel="stylesheet" href="/static/style.css?v=leave-list-1">
-  <style>
-    .request-list {{ display:grid; gap:12px; margin-top:18px; }}
-    .request-card {{ background:#fff; border:1px solid #dbe5f1; border-radius:14px;
-                     padding:16px; box-shadow:0 3px 14px rgba(20,40,80,.04); }}
-    .request-head {{ display:flex; align-items:center; justify-content:space-between;
-                     gap:10px; flex-wrap:wrap; margin-bottom:12px; }}
-    .request-number {{ font-weight:700; font-size:17px; }}
-    .status {{ display:inline-block; padding:4px 10px; border-radius:20px;
-               background:#e8f2ff; color:#174c83; font-weight:700; font-size:13px; }}
-    .status.APPROVED {{ background:#e5f6ec; color:#146a38; }}
-    .status.REJECTED {{ background:#fde9e9; color:#9e2828; }}
-    .status.WITHDRAWN {{ background:#edf0f4; color:#4b5563; }}
-    .request-data {{ display:grid; grid-template-columns:120px minmax(0,1fr); gap:7px 12px; }}
-    .request-data dt {{ color:#64748b; }}
-    .request-data dd {{ margin:0; overflow-wrap:anywhere; }}
-    .empty {{ padding:28px 18px; text-align:center; background:white;
-              border-radius:14px; border:1px solid #dbe5f1; }}
-    .pager {{ display:flex; gap:10px; margin:20px 0; flex-wrap:wrap; }}
-    .pager a {{ display:inline-block; padding:10px 16px; background:#eaf1f9;
-                border-radius:10px; color:#1d4b7b; text-decoration:none; font-weight:700; }}
-    @media(max-width:480px) {{ .request-data {{ grid-template-columns:1fr; gap:2px; }}
-       .request-data dd {{ margin-bottom:9px; font-weight:600; }} }}
-  </style>
-</head>
-<body><main class="page">
-  <header class="header"><div class="eyebrow">MY REQUESTS</div>
-    <h1>{text(title)}</h1><p class="sub">ログイン中の本人の申請だけを表示します。</p>
-  </header>
-  {content}
-  <div class="actions">
-    <a class="btn primary" href="/apply/leave">新しく休暇申請する</a>
-    <a class="btn secondary" href="/apply">申請メニューに戻る</a>
-  </div>
-</main></body></html>'''
+def months_ago(day, count):
+    year = day.year + (day.month - 1 - count) // 12
+    month = (day.month - 1 - count) % 12 + 1
+    return date(year, month, min(day.day, monthrange(year, month)[1]))
+
+
+def select_field(name, label, options, current):
+    choices = ''.join(f'<option value="{h(key)}" {"selected" if key == current else ""}>{h(title)}</option>' for key, title in options.items())
+    return f'<label>{h(label)}<select name="{h(name)}">{choices}</select></label>'
 
 
 @router.get('/apply/my', response_class=HTMLResponse)
-def my_leave_requests(request: Request, page: int = Query(default=1, ge=1, le=100000)):
+def my_requests(request: Request,
+                status: str = Query('all'),
+                period: str = Query('3m'),
+                leave_type: str = Query('all'),
+                page: int = Query(1, ge=1, le=100000)):
     user_id = request.session.get('user_id')
     if not isinstance(user_id, str) or not user_id:
         return RedirectResponse('/auth/login', status_code=303)
-
-    database_url = os.getenv('DATABASE_URL')
-    if not database_url:
-        raise HTTPException(status_code=503, detail='DATABASE_URLが未設定です')
-
+    if status not in ('all', *STATUSES):
+        raise HTTPException(422, 'ステータスが不正です')
+    if period not in PERIODS or leave_type not in ('all', *LEAVE_TYPES):
+        raise HTTPException(422, '検索条件が不正です')
+    db_url = os.getenv('DATABASE_URL')
+    if not db_url:
+        raise HTTPException(503, 'DATABASE_URLが未設定です')
     csrf = request.session.get('withdraw_csrf')
     if not isinstance(csrf, str):
         csrf = secrets.token_urlsafe(32)
         request.session['withdraw_csrf'] = csrf
 
-    offset = (page - 1) * PAGE_SIZE
+    # 期間は「申請日時(applied_at)」を基準とする。
+    today = datetime.now(ZoneInfo('Asia/Tokyo')).date()
+    since = months_ago(today, 3) if period == '3m' else months_ago(today, 12) if period == '1y' else None
+    where = ['r.applicant_user_id = %s']
+    params = [user_id]
+    if status != 'all':
+        where.append('r.status = %s')
+        params.append(status)
+    if leave_type != 'all':
+        where.append('r.leave_type = %s')
+        params.append(leave_type)
+    if since is not None:
+        where.append('r.applied_at >= %s')
+        params.append(since)
+    condition = ' AND '.join(where)
     try:
-        with psycopg.connect(database_url, row_factory=dict_row, connect_timeout=10) as conn:
-            # ユーザーIDは画面から受け取らず、OAuthセッションだけを利用する。
-            total = conn.execute(
-                'SELECT COUNT(*) AS count FROM leave_requests WHERE applicant_user_id = %s',
-                (user_id,),
-            ).fetchone()['count']
-            rows = conn.execute(
-                '''SELECT r.request_id, r.applied_at, r.leave_date, r.leave_type,
-                          r.leave_days, r.approval_deadline, r.reason, r.status,
-                          r.decision_comment, r.decided_at,
-                          COALESCE(a.display_name, r.approver_user_id) AS approver_name
-                   FROM leave_requests r
-                   LEFT JOIN workflow_approvers a ON a.user_id = r.approver_user_id
-                   WHERE r.applicant_user_id = %s
-                   ORDER BY r.applied_at DESC, r.request_id DESC
-                   LIMIT %s OFFSET %s''',
-                (user_id, PAGE_SIZE, offset),
-            ).fetchall()
+        with psycopg.connect(db_url, row_factory=dict_row, connect_timeout=10) as conn:
+            total = conn.execute('SELECT COUNT(*) AS n FROM leave_requests r WHERE ' + condition, params).fetchone()['n']
+            rows = conn.execute('''SELECT r.request_id, r.applied_at, r.leave_date,
+                     r.leave_type, r.leave_days, r.approval_deadline, r.reason, r.status,
+                     r.decision_comment, COALESCE(a.display_name, r.approver_user_id) AS approver_name
+                     FROM leave_requests r
+                     LEFT JOIN workflow_approvers a ON a.user_id = r.approver_user_id
+                     WHERE ''' + condition + ''' ORDER BY r.applied_at DESC, r.request_id DESC
+                     LIMIT %s OFFSET %s''', params + [PAGE_SIZE, (page - 1) * PAGE_SIZE]).fetchall()
     except psycopg.Error as exc:
-        raise HTTPException(status_code=503, detail='申請一覧を取得できません') from exc
+        raise HTTPException(503, '申請一覧を取得できませんでした') from exc
 
-    if not rows:
-        if total == 0:
-            content = '<div class="empty">まだ休暇申請はありません。</div>'
-        else:
-            content = '<div class="empty">このページに申請はありません。前のページに戻ってください。</div>'
-    else:
-        cards = []
-        for row in rows:
-            status = row['status']
-            label = STATUSES.get(status, status)
-            applied = row['applied_at'].strftime('%Y/%m/%d %H:%M') if row['applied_at'] else ''
-            decision = ''
-            if row['decision_comment']:
-                decision = f'<dt>承認者コメント</dt><dd>{text(row["decision_comment"])}</dd>'
-            withdraw = (f'''<form method="post" action="/apply/leave/{row['request_id']}/withdraw"
-                onsubmit="return confirm('この申請を取り下げますか？');">
-                <input type="hidden" name="csrf_token" value="{text(csrf)}">
-                <button type="submit" class="btn secondary">取り下げる</button>
-                </form>''' if status == 'PENDING' else '')
-            cards.append(f'''<article class="request-card">
-              <div class="request-head"><span class="request-number">申請番号：{row['request_id']}</span>
-                <span class="status {text(status)}">{text(label)}</span></div>
-              <dl class="request-data">
-                <dt>申請日時</dt><dd>{text(applied)}</dd>
-                <dt>休暇日</dt><dd>{text(row['leave_date'])}</dd>
-                <dt>休暇種類</dt><dd>{text(LEAVE_TYPES.get(row['leave_type'], row['leave_type']))}</dd>
-                <dt>休暇日数</dt><dd>{text(row['leave_days'])} 日</dd>
-                <dt>承認者</dt><dd>{text(row['approver_name'])}</dd>
-                <dt>承認期限</dt><dd>{text(row['approval_deadline'])}</dd>
-                <dt>理由</dt><dd>{text(row['reason'])}</dd>
-                {decision}
-              </dl>
-              {withdraw}
-            </article>''')
-        content = '<div class="request-list">' + '\n'.join(cards) + '</div>'
-
+    status_opts = {'all': 'すべて', **STATUSES}
+    type_opts = {'all': 'すべて', **LEAVE_TYPES}
+    filters = (select_field('status', 'ステータス', status_opts, status)
+               + select_field('period', '期間（申請日時基準）', PERIODS, period)
+               + select_field('leave_type', '休暇種類', type_opts, leave_type))
+    cards = []
+    for r in rows:
+        applied = r['applied_at']
+        if applied and applied.tzinfo:
+            applied = applied.astimezone(ZoneInfo('Asia/Tokyo'))
+        applied_text = applied.strftime('%Y/%m/%d %H:%M') if applied else ''
+        withdraw = ''
+        if r['status'] == 'PENDING':
+            withdraw = f'''<form method="post" action="/apply/leave/{r['request_id']}/withdraw"
+                  onsubmit="return confirm('この申請を取り下げますか？');">
+                  <input type="hidden" name="csrf_token" value="{h(csrf)}">
+                  <button type="submit" class="btn secondary">取り下げる</button></form>'''
+        comment = f'<dt>承認者コメント</dt><dd>{h(r["decision_comment"])}</dd>' if r['decision_comment'] else ''
+        cards.append(f'''<article class="request-card">
+          <div class="request-head"><strong>申請番号：{h(r['request_id'])}</strong><span class="badge">{h(STATUSES.get(r['status'], r['status']))}</span></div>
+          <dl><dt>申請日時</dt><dd>{h(applied_text)}</dd>
+          <dt>休暇日</dt><dd>{h(r['leave_date'])}</dd>
+          <dt>休暇種類</dt><dd>{h(LEAVE_TYPES.get(r['leave_type'], r['leave_type']))}</dd>
+          <dt>休暇日数</dt><dd>{h(r['leave_days'])}日</dd>
+          <dt>承認者</dt><dd>{h(r['approver_name'])}</dd>
+          <dt>承認期限</dt><dd>{h(r['approval_deadline'])}</dd>
+          <dt>理由</dt><dd>{h(r['reason'])}</dd>{comment}</dl>{withdraw}
+        </article>''')
+    if not cards:
+        cards.append('<p class="empty">条件に一致する申請はありません。</p>')
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
-    pager = [f'<p class="note">全{total}件 / {page}ページ目（全{pages}ページ）</p>']
+    def page_url(n):
+        return '/apply/my?' + urlencode({'status': status, 'period': period, 'leave_type': leave_type, 'page': n})
+    pager = f'<p>検索結果：{total}件 / {page}ページ目（全{pages}ページ）</p>'
     if page > 1:
-        pager.append(f'<a href="/apply/my?{urlencode({"page": page-1})}">前のページ</a>')
+        pager += f'<a class="btn secondary" href="{h(page_url(page-1))}">前へ</a> '
     if page < pages:
-        pager.append(f'<a href="/apply/my?{urlencode({"page": page+1})}">次のページ</a>')
-    content += '<nav class="pager" aria-label="ページ移動">' + ''.join(pager) + '</nav>'
-    return HTMLResponse(page_shell('自分の休暇申請一覧', content), headers={'Cache-Control': 'no-store'})
+        pager += f'<a class="btn secondary" href="{h(page_url(page+1))}">次へ</a>'
+    html = f'''<!doctype html><html lang="ja"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1"><title>自分の休暇申請一覧</title>
+      <link rel="stylesheet" href="/static/style.css">
+      <style>
+      .filters{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}}
+      .filters label{{font-weight:700;display:block}}
+      .filters select{{display:block;width:100%;margin-top:7px;padding:11px;border:1px solid #aab9c9;border-radius:9px;background:#fff;color:#172b4d}}
+      .filters button{{margin-top:10px}}.request-list{{display:grid;gap:14px;margin-top:18px}}
+      .request-card{{padding:17px;background:#fff;border:1px solid #dbe5f1;border-radius:14px;overflow-wrap:anywhere}}
+      .request-head{{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}
+      .badge{{background:#e8f2ff;color:#174c83;padding:5px 12px;border-radius:20px}}
+      .request-card dl{{display:grid;grid-template-columns:110px minmax(0,1fr);gap:9px;margin:16px 0}}
+      .request-card dt{{color:#64748b}}.request-card dd{{margin:0;overflow-wrap:anywhere}}
+      .empty{{padding:25px;text-align:center;background:#fff;border-radius:12px}}
+      @media(max-width:480px){{.request-card dl{{grid-template-columns:1fr;gap:4px}}.request-card dd{{margin-bottom:8px}}}}
+      </style></head><body><main class="page"><header class="header"><h1>自分の休暇申請一覧</h1></header>
+      <section class="card"><form action="/apply/my" method="get"><div class="filters">{filters}</div>
+      <div class="actions"><button class="btn primary" type="submit">検索</button>
+      <a class="btn secondary" href="/apply/my">条件をリセット</a></div></form></section>
+      <div class="request-list">{''.join(cards)}</div><nav>{pager}</nav>
+      <div class="actions"><a class="btn primary" href="/apply/leave">新しく休暇申請する</a>
+      <a class="btn secondary" href="/apply">申請メニューへ戻る</a></div></main></body></html>'''
+    return HTMLResponse(html, headers={'Cache-Control': 'no-store'})
