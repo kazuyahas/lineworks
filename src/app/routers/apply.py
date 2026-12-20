@@ -15,7 +15,7 @@ async def apply_top():
     return """
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>申請メニュー</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION MENU</div><h1>申請メニュー</h1><p class="sub">申請する項目を選択してください。</p></header><section class="card"><nav class="menu" aria-label="申請メニュー"><a class="menu-link" href="/apply/leave"><span>休暇申請</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/address"><span>住所変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
-<a class="menu-link" href="/apply/name"><span>氏名変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
+<a class="menu-link" href="/apply/name-change"><span>氏名変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/commute"><span>通勤定期代変更届</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/bank"><span>給与・賞与振込口座届</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/late"><span>遅刻早退届</span><span class="arrow" aria-hidden="true">›</span></a>
