@@ -2,6 +2,7 @@
 import logging
 import os
 import secrets
+import json
 from datetime import datetime, date
 from calendar import monthrange
 from html import escape
@@ -16,7 +17,7 @@ router = APIRouter()
 log = logging.getLogger(__name__)
 PAGE_SIZE = 20
 STATUS = {'PENDING':'承認待ち','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ'}
-KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請'}
+KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届'}
 LEAVE = {'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD = {'3m':'直近3か月','1y':'1年以内','all':'全期間'}
 
@@ -41,6 +42,33 @@ def months_ago(d, n):
 def select_field(name, label, options, current, extra=''):
     opts = ''.join(f'<option value="{h(k)}" {"selected" if k == current else ""}>{h(v)}</option>' for k,v in options.items())
     return f'<label {extra}>{h(label)}<select name="{h(name)}">{opts}</select></label>'
+
+def commute_route_html(raw):
+    # Render JSONB segments as cards.
+    if isinstance(raw, str):
+        try: raw=json.loads(raw)
+        except (ValueError, TypeError): raw=[]
+    if not isinstance(raw,list): return '<p class="route-empty">経路情報がありません。</p>'
+    cards=[]
+    for idx,segment in enumerate(raw):
+        if not isinstance(segment,dict): continue
+        line=str(segment.get('line') or '').strip()
+        start=str(segment.get('from') or '').strip()
+        end=str(segment.get('to') or '').strip()
+        amt=segment.get('amount')
+        try:
+            from decimal import Decimal
+            num=Decimal(str(amt or '0'))
+            amount=f'{num:,.0f}円' if num==num.to_integral_value() else f'{num:,.2f}円'
+            has_amount=num!=0
+        except Exception:
+            amount=h(amt);has_amount=bool(amt)
+        if not (line or start or end or has_amount): continue
+        label=str(segment.get('kind') or f'交通機関{idx+1}')
+        route=f'{h(start or "出発地未入力")} <span class="route-arrow">→</span> {h(end or "到着地未入力")}'
+        cards.append(f'''<div class="route-segment"><div class="route-segment-top"><span class="route-tag">{h(label)}</span><strong class="route-amount">{amount}</strong></div>
+            <div class="route-line">{h(line or '交通機関未入力')}</div><div class="route-stations">{route}</div></div>''')
+    return '<div class="route-segments">'+''.join(cards)+'</div>' if cards else '<p class="route-empty">経路情報がありません。</p>'
 
 @router.get('/apply/approvals', response_class=HTMLResponse)
 def approval_list(request: Request, status: str = Query('PENDING'), period: str = Query('3m'),
@@ -68,7 +96,7 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
         request.session['approval_csrf'] = token
     since = None if period == 'all' else months_ago(datetime.now(ZoneInfo('Asia/Tokyo')).date(), 3 if period == '3m' else 12)
     sqls, params = [], []
-    for table, typ in (('leave_requests','leave'),('address_requests','address'),('name_change_requests','name')):
+    for table, typ in (('leave_requests','leave'),('address_requests','address'),('name_change_requests','name'),('commute_requests','commute')):
         if kind not in ('all',typ):
             continue
         where = []
@@ -83,10 +111,11 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
             where.append('r.leave_type = %s'); args.append(leave_type)
         details = ('r.leave_type AS subtype, r.leave_date AS target_date, r.leave_days, r.reason AS details' if typ == 'leave' else
                    'r.address_type AS subtype, r.change_date AS target_date, NULL::numeric AS leave_days, r.new_address AS details' if typ == 'address' else
-                   "NULL::text AS subtype, r.change_date AS target_date, NULL::numeric AS leave_days, CONCAT(r.old_name, ' → ', r.new_name, CASE WHEN COALESCE(r.reason,'') <> '' THEN ' / ' || r.reason ELSE '' END) AS details")
+                   "NULL::text AS subtype, r.change_date AS target_date, NULL::numeric AS leave_days, CONCAT(r.old_name, ' → ', r.new_name, CASE WHEN COALESCE(r.reason,'') <> '' THEN ' / ' || r.reason ELSE '' END) AS details" if typ == 'name' else
+                   "NULL::text AS subtype, r.change_date AS target_date, NULL::numeric AS leave_days, r.residence || ' / ' || r.reason || ' / 合計 ' || r.total_amount::text || '円' AS details")
         sqls.append(f'''SELECT '{typ}'::text AS kind, r.request_id, r.applied_at, r.status,
             r.approval_deadline, r.decision_comment, r.approver_user_id,
-            wa.display_name AS approver_name, wu.display_name AS applicant_name, {details}
+            wa.display_name AS approver_name, wu.display_name AS applicant_name, {details}, {'r.segments' if typ == 'commute' else 'NULL::jsonb'} AS segments
             FROM {table} r LEFT JOIN workflow_users wu ON wu.user_id = r.applicant_user_id
             LEFT JOIN workflow_approvers wa ON wa.user_id = r.approver_user_id
             WHERE {' AND '.join(where) if where else 'TRUE'}''')
@@ -117,6 +146,10 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
                        f'<dt>休暇日</dt><dd>{h(r["target_date"])}</dd>'
                        f'<dt>休暇日数</dt><dd>{h(r["leave_days"])}日</dd>'
                        f'<dt>理由</dt><dd>{h(r["details"])}</dd>')
+        elif r['kind'] == 'commute':
+            details = (f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd>'
+                       f'<dt>通勤経路</dt><dd>{commute_route_html(r["segments"])}</dd>'
+                       f'<dt>申請内容</dt><dd>{h(r["details"])}</dd>')
         elif r['kind'] == 'name':
             details = (f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd>'
                        f'<dt>変更内容・理由</dt><dd>{h(r["details"])}</dd>')
@@ -164,10 +197,10 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
       .approval-card dt{{color:#64748b}}.approval-card dd{{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}}
       .approval-card textarea{{display:block;width:100%;box-sizing:border-box;padding:10px;border:1px solid #aab9c9;border-radius:9px;margin:7px 0}}
       .approval-card label{{display:block;font-weight:700}}
-      .empty{{background:#fff;border-radius:12px;padding:24px}}
+      .route-segments{{display:grid;gap:10px;margin:3px 0}}.route-segment{{background:#f6f9fe;border:1px solid #dbe7f6;border-radius:11px;padding:12px 14px}}.route-segment-top{{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}}.route-tag{{display:inline-block;background:#e4effe;color:#17518b;border-radius:16px;padding:4px 10px;font-size:.85rem;font-weight:700}}.route-amount{{color:#164c80;font-size:1.05rem}}.route-line{{font-weight:700;margin-top:9px}}.route-stations{{margin-top:5px;line-height:1.5}}.route-arrow{{color:#2474b7;font-weight:800;padding:0 6px}}.route-empty{{color:#697586;margin:5px 0}}.empty{{background:#fff;border-radius:12px;padding:24px}}
       @media(max-width:480px){{.approval-card dl{{grid-template-columns:1fr;gap:4px}}.approval-card dd{{margin-bottom:9px}}}}
       </style></head><body><main class="page"><header class="header"><h1>承認待ち一覧</h1>
-      <p class="sub">自分が承認者に指定された申請だけを表示します。</p></header>
+      <p class="sub">登録済み承認者は全員分の申請を確認できます。承認・却下は担当承認者本人のみ操作できます。</p></header>
       <section class="card"><form method="get" action="/apply/approvals"><div class="filters">{filters}</div>
       <div class="actions"><button class="btn primary" type="submit">検索</button>
       <a class="btn secondary" href="/apply/approvals">条件をリセット</a></div></form></section>
@@ -191,14 +224,14 @@ def decide(request: Request, request_id: int, kind: str, csrf_token: str = Form(
     expected = request.session.get('approval_csrf')
     if not isinstance(expected, str) or not secrets.compare_digest(expected, csrf_token):
         raise HTTPException(403, '確認トークンが無効です。一覧を開き直してください')
-    if kind not in ('leave','address','name'):
+    if kind not in ('leave','address','name','commute'):
         raise HTTPException(422, '申請種類が不正です')
     if decision not in ('APPROVED','REJECTED'):
         raise HTTPException(422, '承認または却下を選択してください')
     if len(comment) > 2000:
         raise HTTPException(422, 'コメントは2000文字以内で入力してください')
-    table = {'leave':'leave_requests','address':'address_requests','name':'name_change_requests'}[kind]
-    history = {'leave':'leave_request_history','address':'address_request_history','name':'name_change_request_history'}[kind]
+    table = {'leave':'leave_requests','address':'address_requests','name':'name_change_requests','commute':'commute_requests'}[kind]
+    history = {'leave':'leave_request_history','address':'address_request_history','name':'name_change_request_history','commute':'commute_request_history'}[kind]
     try:
         with connect() as conn:
             # UPDATEのWHEREでも担当者とPENDINGを再検証。二重承認を防ぐ。
