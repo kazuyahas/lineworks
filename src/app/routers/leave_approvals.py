@@ -55,6 +55,34 @@ def segment_html(segments):
         cards.append(f'<div class="route"><strong>{h(title)}</strong><div>{h(line)}</div><div>{h(origin)} → {h(dest)}</div><div>{h(amount)} 円</div></div>')
     return ''.join(cards)
 
+
+# 暗号化された口座データから、表示を許可する銀行名と支店番号だけを取り出す。
+def bank_display_fields(rows, current_user, approver_view=False):
+    from cryptography.fernet import Fernet, InvalidToken
+    import json
+    ids=[int(r['request_id']) for r in rows if r['kind']=='bank']
+    if not ids: return {}
+    secret=os.getenv('BANK_FERNET_KEY')
+    if not secret: raise HTTPException(503,'BANK_FERNET_KEYが未設定です')
+    try: cipher=Fernet(secret.encode('ascii'))
+    except (ValueError,TypeError): raise HTTPException(503,'暗号化キーが不正です')
+    query='SELECT request_id,account_payload_encrypted FROM bank_requests WHERE request_id=ANY(%s)'
+    args=[ids]
+    if not approver_view:
+        query+=' AND applicant_user_id=%s'
+        args.append(current_user)
+    with db() as conn:
+        records=conn.execute(query,args).fetchall()
+    output={}
+    for record in records:
+        try:
+            payload=json.loads(cipher.decrypt(record['account_payload_encrypted'].encode('ascii')).decode('utf-8'))
+            output[record['request_id']]=(str(payload.get('bank_name','')),str(payload.get('branch_code','')))
+        except (InvalidToken,ValueError,TypeError,KeyError,UnicodeDecodeError,AttributeError) as exc:
+            log.warning('銀行情報の復号に失敗 request_id=%s',record['request_id'])
+            raise HTTPException(503,'銀行情報を表示できません。暗号化キーを確認してください') from exc
+    return output
+
 @router.get('/apply/approvals',response_class=HTMLResponse)
 def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('3m'),kind:str=Query('all'),leave_type:str=Query('all'),approver:str=Query('all'),page:int=Query(1,ge=1,le=100000)):
     user=uid(request)
@@ -100,6 +128,7 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         log.exception('承認一覧取得エラー')
         raise HTTPException(503,'承認一覧を取得できませんでした') from exc
     filters=(select('status','ステータス',{'all':'すべて',**STATUS},status)+select('period','期間',PERIOD,period)+select('kind','申請種類',KIND,kind)+select('approver','承認者',{'all':'全承認者',**{a['user_id']:a['display_name'] for a in approvers}},approver)+select('leave_type','休暇種類',LEAVE,leave_type,'id="leave-type-field"'))
+    bank_info=bank_display_fields(rows,user,True)
     cards=[]
     for r in rows:
         typ=r['kind']; target=h(r['target_date'])
@@ -108,8 +137,9 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         elif typ=='name': detail=f'<dt>氏名変更日</dt><dd>{target}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='commute': detail=f'<dt>変更日</dt><dd>{target}</dd><dt>居住地</dt><dd>{h(r["details"])}</dd><dt>交通経路</dt><dd>{segment_html(r["segments"]) or "登録区間なし"}</dd><dt>合計</dt><dd>{h(r["total_amount"])} 円</dd>'
         else:
+            bank_name,branch_code=bank_info.get(r['request_id'],('',''))
             reason,last4=(str(r['details'] or '')+'|').split('|',1)[:2]
-            detail=f'<dt>変更適用日</dt><dd>{target}</dd><dt>変更理由</dt><dd>{h(REASONS.get(reason,reason))}</dd><dt>振込対象</dt><dd>{h(TARGETS.get(r["subtype"],r["subtype"]))}</dd><dt>口座番号</dt><dd>***{h(last4)}</dd>'
+            detail=f'<dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店番号</dt><dd>{h(branch_code)}</dd><dt>変更適用日</dt><dd>{target}</dd><dt>変更理由</dt><dd>{h(REASONS.get(reason,reason))}</dd><dt>振込対象</dt><dd>{h(TARGETS.get(r["subtype"],r["subtype"]))}</dd><dt>口座番号</dt><dd>***{h(last4)}</dd>'
         if r['status']=='PENDING' and r['approver_user_id']==user:
             action=f'''<form method="post" action="/apply/approvals/{typ}/{r['request_id']}/decision" onsubmit="return confirm('確定しますか？');"><input type="hidden" name="csrf_token" value="{h(token)}"><label>コメント（任意）<textarea name="comment" maxlength="2000"></textarea></label><div class="actions"><button class="btn primary" name="decision" value="APPROVED">承認</button><button class="btn secondary" name="decision" value="REJECTED">却下</button></div></form>'''
         elif r['status']=='PENDING':action='<p>担当承認者のみ操作できます。</p>'

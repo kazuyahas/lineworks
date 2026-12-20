@@ -85,6 +85,33 @@ def fetch(uid,status,period,kind,leave_type,page):
     except psycopg.Error as e:
         raise HTTPException(503,'申請一覧を取得できませんでした。DBのテーブル構成を確認してください') from e
 
+
+# 暗号化された口座データから、表示を許可する銀行名と支店番号だけを取り出す。
+def bank_display_fields(rows, current_user, approver_view=False):
+    from cryptography.fernet import Fernet, InvalidToken
+    import json
+    ids=[int(r['request_id']) for r in rows if r['kind']=='bank']
+    if not ids: return {}
+    secret=os.getenv('BANK_FERNET_KEY')
+    if not secret: raise HTTPException(503,'BANK_FERNET_KEYが未設定です')
+    try: cipher=Fernet(secret.encode('ascii'))
+    except (ValueError,TypeError): raise HTTPException(503,'暗号化キーが不正です')
+    query='SELECT request_id,account_payload_encrypted FROM bank_requests WHERE request_id=ANY(%s)'
+    args=[ids]
+    if not approver_view:
+        query+=' AND applicant_user_id=%s'
+        args.append(current_user)
+    with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
+        records=conn.execute(query,args).fetchall()
+    output={}
+    for record in records:
+        try:
+            payload=json.loads(cipher.decrypt(record['account_payload_encrypted'].encode('ascii')).decode('utf-8'))
+            output[record['request_id']]=(str(payload.get('bank_name','')),str(payload.get('branch_code','')))
+        except (InvalidToken,ValueError,TypeError,KeyError,UnicodeDecodeError,AttributeError) as exc:
+            raise HTTPException(503,'銀行情報を表示できません。暗号化キーを確認してください') from exc
+    return output
+
 @router.get('/apply/my',response_class=HTMLResponse)
 def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m'),kind:str=Query('all'),leave_type:str=Query('all'),page:int=Query(1,ge=1,le=100000)):
     uid=request.session.get('user_id')
@@ -106,6 +133,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
              select_field('period','期間（申請日時基準）',PERIOD,period)+
              select_field('kind','申請種類',KIND,kind)+
              select_field('leave_type','休暇種類',LEAVE,lt,'id="leave-type-field"'))
+    bank_info=bank_display_fields(rows,str(uid),False)
     cards=[]
     for r in rows:
         typ=r['kind'];rid=r['request_id'];pending=r['status']=='PENDING'
@@ -119,10 +147,12 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         elif typ=='name':
             fields=f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='bank':
+            bank_name,branch_code=bank_info.get(rid,('',''))
             targets={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
             fields=(f'<dt>変更適用日</dt><dd>{h(r["target_date"])}</dd>'
                     f'<dt>振込対象</dt><dd>{h(targets.get(r["subtype"],r["subtype"]))}</dd>'
                     f'<dt>変更内容</dt><dd>{h(r["details"])}</dd>')
+            fields += f'<dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店番号</dt><dd>{h(branch_code)}</dd>'
         else:
             fields=(f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd>'
                     f'<dt>通勤経路</dt><dd>{commute_route_html(r["segments"])}</dd>'

@@ -18,6 +18,7 @@ from app.routers import address_submit,address_edit, address_withdraw
 from app.routers import name_change_submit,name_edit, name_withdraw
 from app.routers import commute_workflow
 from app.routers import bank_submit,bank_edit, bank_withdraw
+from app.routers import bank_lookup
 from app.services.auth import get_access_token
 
 
@@ -92,7 +93,8 @@ app.include_router(commute_workflow.router)
 app.include_router(bank_submit.router)
 app.include_router(bank_edit.router)
 app.include_router(bank_withdraw.router)
-
+#口座登録
+app.include_router(bank_lookup.router)
 # =====================================
 # Render スリープ防止用API
 # =====================================
