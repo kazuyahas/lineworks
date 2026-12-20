@@ -16,6 +16,7 @@ from app.routers import leave_views
 from app.routers import leave_withdraw
 from app.routers import address_submit
 from app.routers import address_edit, address_withdraw
+from app.routers import name_change_submit
 from app.services.auth import get_access_token
 
 
@@ -70,21 +71,18 @@ app.include_router(admin_users.router)
 # 承認者一覧取得API
 app.include_router(approvers_api.router)
 app.include_router(oauth_login.router)
-# 休暇申請_承認画面
+# 休暇申請
 app.include_router(leave_approvals.router)
-# 休暇申請_一覧画面（承認待ち編集機能）
 app.include_router(leave_edit.router)
-# 休暇申請登録・完了画面
 app.include_router(leave_submit.router)
-# 休暇申請_一覧表示
 app.include_router(leave_views.router)
-# 休暇申請_申請取り下げ
 app.include_router(leave_withdraw.router)
-# 住所変更申請_登録画面
+# 住所変更申請
 app.include_router(address_submit.router)
-# 住所変更申請_編集機能
 app.include_router(address_edit.router)
 app.include_router(address_withdraw.router)
+#氏名変更申請
+app.include_router(name_change_submit.router)
 
 # =====================================
 # Render スリープ防止用API
