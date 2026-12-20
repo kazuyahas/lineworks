@@ -95,7 +95,9 @@ def my_requests(request: Request,
             applied = applied.astimezone(ZoneInfo('Asia/Tokyo'))
         applied_text = applied.strftime('%Y/%m/%d %H:%M') if applied else ''
         withdraw = ''
+        edit_button = ''
         if r['status'] == 'PENDING':
+            edit_button = f'<a class="btn primary" href="/apply/leave/{r["request_id"]}/edit">編集する</a>'
             withdraw = f'''<form method="post" action="/apply/leave/{r['request_id']}/withdraw"
                   onsubmit="return confirm('この申請を取り下げますか？');">
                   <input type="hidden" name="csrf_token" value="{h(csrf)}">
@@ -109,7 +111,7 @@ def my_requests(request: Request,
           <dt>休暇日数</dt><dd>{h(r['leave_days'])}日</dd>
           <dt>承認者</dt><dd>{h(r['approver_name'])}</dd>
           <dt>承認期限</dt><dd>{h(r['approval_deadline'])}</dd>
-          <dt>理由</dt><dd>{h(r['reason'])}</dd>{comment}</dl>{withdraw}
+          <dt>理由</dt><dd>{h(r['reason'])}</dd>{comment}</dl><div class="actions">{edit_button}{withdraw}</div>
         </article>''')
     if not cards:
         cards.append('<p class="empty">条件に一致する申請はありません。</p>')
