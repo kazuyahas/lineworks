@@ -16,7 +16,7 @@ router = APIRouter()
 log = logging.getLogger(__name__)
 PAGE_SIZE = 20
 STATUS = {'PENDING':'承認待ち','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ'}
-KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請'}
+KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請'}
 LEAVE = {'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD = {'3m':'直近3か月','1y':'1年以内','all':'全期間'}
 
@@ -68,7 +68,7 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
         request.session['approval_csrf'] = token
     since = None if period == 'all' else months_ago(datetime.now(ZoneInfo('Asia/Tokyo')).date(), 3 if period == '3m' else 12)
     sqls, params = [], []
-    for table, typ in (('leave_requests','leave'),('address_requests','address')):
+    for table, typ in (('leave_requests','leave'),('address_requests','address'),('name_change_requests','name')):
         if kind not in ('all',typ):
             continue
         where = []
@@ -82,7 +82,8 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
         if typ == 'leave' and kind == 'leave' and leave_type != 'all':
             where.append('r.leave_type = %s'); args.append(leave_type)
         details = ('r.leave_type AS subtype, r.leave_date AS target_date, r.leave_days, r.reason AS details' if typ == 'leave' else
-                   'r.address_type AS subtype, r.change_date AS target_date, NULL::numeric AS leave_days, r.new_address AS details')
+                   'r.address_type AS subtype, r.change_date AS target_date, NULL::numeric AS leave_days, r.new_address AS details' if typ == 'address' else
+                   "NULL::text AS subtype, r.change_date AS target_date, NULL::numeric AS leave_days, CONCAT(r.old_name, ' → ', r.new_name, CASE WHEN COALESCE(r.reason,'') <> '' THEN ' / ' || r.reason ELSE '' END) AS details")
         sqls.append(f'''SELECT '{typ}'::text AS kind, r.request_id, r.applied_at, r.status,
             r.approval_deadline, r.decision_comment, r.approver_user_id,
             wa.display_name AS approver_name, wu.display_name AS applicant_name, {details}
@@ -116,12 +117,17 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
                        f'<dt>休暇日</dt><dd>{h(r["target_date"])}</dd>'
                        f'<dt>休暇日数</dt><dd>{h(r["leave_days"])}日</dd>'
                        f'<dt>理由</dt><dd>{h(r["details"])}</dd>')
+        elif r['kind'] == 'name':
+            details = (f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd>'
+                       f'<dt>変更内容・理由</dt><dd>{h(r["details"])}</dd>')
         else:
             labels = {'own':'持ち家','rent':'賃貸','parent':'親元','company_house':'社宅','company_contract':'会社契約'}
             details = (f'<dt>住所変更日</dt><dd>{h(r["target_date"])}</dd>'
                        f'<dt>住所形態</dt><dd>{h(labels.get(r["subtype"],r["subtype"]))}</dd>'
                        f'<dt>新住所</dt><dd>{h(r["details"])}</dd>')
-        if r['status'] == 'PENDING' and r['approver_user_id'] == user:
+        if r['status'] == 'PENDING' and r['kind'] == 'name':
+            action = '<p class="note">氏名変更申請の承認・却下は未実装です。</p>'
+        elif r['status'] == 'PENDING' and r['approver_user_id'] == user:
             action = f'''<form method="post" action="/apply/approvals/{r['kind']}/{r['request_id']}/decision"
               onsubmit="return confirm('この内容で確定しますか？');">
               <input type="hidden" name="csrf_token" value="{h(token)}">

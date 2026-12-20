@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter()
 STATUS = {'PENDING':'申請中','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ'}
-KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請'}
+KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請'}
 LEAVE = {'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD = {'3m':'直近3か月','1y':'1年以内','all':'全期間'}
 PAGE_SIZE = 20
@@ -35,7 +35,7 @@ def fetch(user, status, period, kind, leave_type, page):
         raise HTTPException(503, 'DATABASE_URLが未設定です')
     since = None if period == 'all' else months_ago(datetime.now(ZoneInfo('Asia/Tokyo')).date(), 3 if period == '3m' else 12)
     queries, params = [], []
-    for table, typ in (('leave_requests','leave'), ('address_requests','address')):
+    for table, typ in (('leave_requests','leave'), ('address_requests','address'),('name_change_requests','name')):
         if kind not in ('all', typ):
             continue
         where = ['r.applicant_user_id = %s']
@@ -47,7 +47,8 @@ def fetch(user, status, period, kind, leave_type, page):
         if typ == 'leave' and kind == 'leave' and leave_type != 'all':
             where.append('r.leave_type = %s'); args.append(leave_type)
         details = ('r.leave_date AS target_date, r.leave_type AS subtype, r.leave_days, r.reason AS details' if typ == 'leave' else
-                   'r.change_date AS target_date, r.address_type AS subtype, NULL::numeric AS leave_days, r.new_address AS details')
+                   'r.change_date AS target_date, r.address_type AS subtype, NULL::numeric AS leave_days, r.new_address AS details' if typ == 'address' else
+                   "r.change_date AS target_date, NULL::text AS subtype, NULL::numeric AS leave_days, CONCAT(r.old_name, ' → ', r.new_name, CASE WHEN COALESCE(r.reason,'') <> '' THEN ' / ' || r.reason ELSE '' END) AS details")
         queries.append(f'''SELECT '{typ}'::text AS kind, r.request_id, r.applied_at, r.approval_deadline,
             r.status, r.decision_comment, wa.display_name AS approver_name, {details}
             FROM {table} r LEFT JOIN workflow_approvers wa ON wa.user_id = r.approver_user_id
@@ -94,6 +95,9 @@ def my_requests(request: Request, status: str = Query('PENDING'), period: str = 
                        f'<dt>休暇種類</dt><dd>{h(LEAVE.get(r["subtype"], r["subtype"]))}</dd>'
                        f'<dt>休暇日数</dt><dd>{h(r["leave_days"])}日</dd>'
                        f'<dt>理由</dt><dd>{h(r["details"])}</dd>')
+        elif r['kind'] == 'name':
+            details = (f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd>'
+                       f'<dt>変更内容・理由</dt><dd>{h(r["details"])}</dd>')
         else:
             labels = {'own':'持ち家','rent':'賃貸','parent':'親元','company_house':'社宅','company_contract':'会社契約'}
             details = (f'<dt>住所変更日</dt><dd>{h(r["target_date"])}</dd>'
@@ -105,7 +109,7 @@ def my_requests(request: Request, status: str = Query('PENDING'), period: str = 
                        f'<form method="post" action="/apply/leave/{r["request_id"]}/withdraw" onsubmit="return confirm(\'この申請を取り下げますか？\');">'
                        f'<input type="hidden" name="csrf_token" value="{h(token)}">'
                        '<button type="submit" class="btn secondary">取り下げる</button></form>')
-        elif r['status'] == 'PENDING' and not is_leave:
+        elif r['status'] == 'PENDING' and r['kind'] == 'address':
             actions = (f'<a class="btn primary" href="/apply/address/{r["request_id"]}/edit">編集する</a>'
                        f'<form method="post" action="/apply/address/{r["request_id"]}/withdraw" onsubmit="return confirm(\'この申請を取り下げますか？\');">'
                        f'<input type="hidden" name="csrf_token" value="{h(token)}">'
