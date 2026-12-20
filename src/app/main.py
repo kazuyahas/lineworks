@@ -17,6 +17,7 @@ from app.routers import leave_withdraw
 from app.routers import address_submit
 from app.routers import address_edit, address_withdraw
 from app.routers import name_change_submit
+from app.routers import name_edit, name_withdraw
 from app.services.auth import get_access_token
 
 
@@ -83,6 +84,8 @@ app.include_router(address_edit.router)
 app.include_router(address_withdraw.router)
 #氏名変更申請
 app.include_router(name_change_submit.router)
+app.include_router(name_edit.router)
+app.include_router(name_withdraw.router)
 
 # =====================================
 # Render スリープ防止用API

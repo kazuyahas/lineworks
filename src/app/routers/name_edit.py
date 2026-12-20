@@ -1,0 +1,55 @@
+"""氏名変更申請の編集: 申請者本人、PENDINGのみ。"""
+import os
+import secrets
+from html import escape
+import psycopg
+from psycopg.rows import dict_row
+from fastapi import APIRouter, Request, HTTPException, Form
+from fastapi.responses import HTMLResponse, RedirectResponse
+router = APIRouter()
+def h(x): return escape(str(x if x is not None else ''), quote=True)
+def db(): return psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row)
+def user_of(req): return req.session.get('user_id')
+def csrf(req):
+    token=req.session.get('name_edit_csrf')
+    if not token:
+        token=secrets.token_urlsafe(32); req.session['name_edit_csrf']=token
+    return token
+def page(body):
+    return HTMLResponse('''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>氏名変更申請の編集</title><link rel="stylesheet" href="/static/style.css"><style>main{max-width:720px;margin:20px auto;padding:20px;background:white;border-radius:14px}label{display:block;margin:14px 0}input,select,textarea{display:block;width:100%;box-sizing:border-box;padding:10px}button{padding:12px}</style></head><body><main><h1>氏名変更申請の編集</h1>'''+body+'</main></body></html>')
+@router.get('/apply/name-change/{request_id}/edit',response_class=HTMLResponse)
+def edit_form(request:Request,request_id:int):
+    user=user_of(request)
+    if not user:return RedirectResponse('/auth/login',status_code=303)
+    with db() as conn:
+        row=conn.execute("SELECT * FROM name_change_requests WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING'",(request_id,user)).fetchone()
+        if not row:raise HTTPException(404,'編集可能な申請がありません')
+        approvers=conn.execute('SELECT user_id,display_name FROM workflow_approvers ORDER BY display_name').fetchall()
+    opts=''.join(f'<option value="{h(a["user_id"])}" {"selected" if a["user_id"]==row["approver_user_id"] else ""}>{h(a["display_name"])}</option>' for a in approvers if a['user_id']!=user)
+    def inp(label,key,typ='text'):
+        return f'<label>{label}<input type="{typ}" name="{key}" value="{h(row[key])}" required></label>'
+    body=(f'<form method="post" action="/apply/name-change/{request_id}/edit"><input type="hidden" name="csrf_token" value="{h(csrf(request))}">'
+          f'<label>承認者<select name="approver_id" required>{opts}</select></label>'
+          +inp('承認期限','approval_deadline','date')+inp('氏名変更日','change_date','date')
+          +inp('変更前氏名','old_name')+inp('変更後氏名','new_name')
+          +f'<label>変更理由<textarea name="reason" maxlength="2000">{h(row["reason"])}</textarea></label>'
+          +'<button type="submit">更新する</button></form><p><a href="/apply/my">申請一覧へ戻る</a></p>')
+    return page(body)
+@router.post('/apply/name-change/{request_id}/edit')
+def edit_save(request:Request,request_id:int,csrf_token:str=Form(...),approver_id:str=Form(...),approval_deadline:str=Form(...),change_date:str=Form(...),old_name:str=Form(...),new_name:str=Form(...),reason:str=Form('')):
+    from datetime import date
+    user=user_of(request)
+    if not user:raise HTTPException(401,'ログインが必要です')
+    expected=request.session.get('name_edit_csrf')
+    if not isinstance(expected,str) or not secrets.compare_digest(expected,csrf_token):raise HTTPException(403,'CSRFトークンが無効です')
+    if not old_name.strip() or not new_name.strip() or max(len(old_name),len(new_name))>200 or len(reason)>2000:raise HTTPException(422,'入力内容を確認してください')
+    try:
+        deadline=date.fromisoformat(approval_deadline); changed=date.fromisoformat(change_date)
+    except ValueError:raise HTTPException(422,'日付が不正です')
+    if approver_id==user:raise HTTPException(422,'自分自身は承認者にできません')
+    with db() as conn:
+        found=conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(approver_id,)).fetchone()
+        if not found:raise HTTPException(422,'承認者が不正です')
+        result=conn.execute('''UPDATE name_change_requests SET approver_user_id=%s,approval_deadline=%s,change_date=%s,old_name=%s,new_name=%s,reason=%s,updated_at=CURRENT_TIMESTAMP WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id''',(approver_id,deadline,changed,old_name.strip(),new_name.strip(),reason.strip(),request_id,user)).fetchone()
+        if not result:raise HTTPException(409,'編集できない申請です')
+    return RedirectResponse('/apply/my',status_code=303)

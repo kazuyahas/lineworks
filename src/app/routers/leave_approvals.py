@@ -125,9 +125,7 @@ def approval_list(request: Request, status: str = Query('PENDING'), period: str 
             details = (f'<dt>住所変更日</dt><dd>{h(r["target_date"])}</dd>'
                        f'<dt>住所形態</dt><dd>{h(labels.get(r["subtype"],r["subtype"]))}</dd>'
                        f'<dt>新住所</dt><dd>{h(r["details"])}</dd>')
-        if r['status'] == 'PENDING' and r['kind'] == 'name':
-            action = '<p class="note">氏名変更申請の承認・却下は未実装です。</p>'
-        elif r['status'] == 'PENDING' and r['approver_user_id'] == user:
+        if r['status'] == 'PENDING' and r['approver_user_id'] == user:
             action = f'''<form method="post" action="/apply/approvals/{r['kind']}/{r['request_id']}/decision"
               onsubmit="return confirm('この内容で確定しますか？');">
               <input type="hidden" name="csrf_token" value="{h(token)}">
@@ -193,14 +191,14 @@ def decide(request: Request, request_id: int, kind: str, csrf_token: str = Form(
     expected = request.session.get('approval_csrf')
     if not isinstance(expected, str) or not secrets.compare_digest(expected, csrf_token):
         raise HTTPException(403, '確認トークンが無効です。一覧を開き直してください')
-    if kind not in ('leave','address'):
+    if kind not in ('leave','address','name'):
         raise HTTPException(422, '申請種類が不正です')
     if decision not in ('APPROVED','REJECTED'):
         raise HTTPException(422, '承認または却下を選択してください')
     if len(comment) > 2000:
         raise HTTPException(422, 'コメントは2000文字以内で入力してください')
-    table = 'leave_requests' if kind == 'leave' else 'address_requests'
-    history = 'leave_request_history' if kind == 'leave' else 'address_request_history'
+    table = {'leave':'leave_requests','address':'address_requests','name':'name_change_requests'}[kind]
+    history = {'leave':'leave_request_history','address':'address_request_history','name':'name_change_request_history'}[kind]
     try:
         with connect() as conn:
             # UPDATEのWHEREでも担当者とPENDINGを再検証。二重承認を防ぐ。

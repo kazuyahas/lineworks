@@ -114,6 +114,11 @@ def my_requests(request: Request, status: str = Query('PENDING'), period: str = 
                        f'<form method="post" action="/apply/address/{r["request_id"]}/withdraw" onsubmit="return confirm(\'この申請を取り下げますか？\');">'
                        f'<input type="hidden" name="csrf_token" value="{h(token)}">'
                        '<button type="submit" class="btn secondary">取り下げる</button></form>')
+        elif r['status'] == 'PENDING' and r['kind'] == 'name':
+            actions = (f'<a class="btn primary" href="/apply/name-change/{r["request_id"]}/edit">編集する</a>'
+                       f'<form method="post" action="/apply/name-change/{r["request_id"]}/withdraw" onsubmit="return confirm(\'この申請を取り下げますか？\');">'
+                       f'<input type="hidden" name="csrf_token" value="{h(token)}">'
+                       '<button type="submit" class="btn secondary">取り下げる</button></form>')
         comment = f'<dt>承認者コメント</dt><dd>{h(r["decision_comment"])}</dd>' if r['decision_comment'] else ''
         cards.append(f'''<article class="request-card">
           <div class="request-head"><strong>{h(KIND[r['kind']])}　申請番号：{h(r['request_id'])}</strong>
