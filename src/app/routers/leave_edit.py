@@ -1,6 +1,7 @@
 """申請者本人のPENDING休暇申請を編集。簡易版（編集履歴なし）。"""
 import os
 import secrets
+import re
 from datetime import date
 from decimal import Decimal
 from html import escape
@@ -74,12 +75,11 @@ def edit_form(request: Request, request_id: int):
     token = secrets.token_urlsafe(32)
     request.session['leave_edit_csrf'] = token
     reason = r['reason'] or ''
+    reason = reason.replace('\r\n', '\n')
     period = 'morning' if reason.startswith('午前半休\n') or reason == '午前半休' else ('afternoon' if reason.startswith('午後半休\n') or reason == '午後半休' else 'morning')
     half = Decimal(str(r['leave_days'])) == Decimal('0.5')
-    if half and (reason.startswith('午前半休\n') or reason.startswith('午後半休\n')):
-        reason = reason.split('\n', 1)[1]
-    elif half and reason in ('午前半休', '午後半休'):
-        reason = ''
+    # 編集フォームには本文だけを表示。旧データの先頭にある半休区分は除去する。
+    reason = re.sub(r'^(?:午前半休|午後半休)(?:\n|$)', '', reason, count=1)
     options = ''.join(f'<option value="{h(a["user_id"])}" {"selected" if a["user_id"] == r["approver_user_id"] else ""}>{h(a["display_name"])}</option>' for a in approvers)
     types = ''.join(f'<label class="choice"><input type="radio" name="leave_type" value="{h(k)}" {"checked" if r["leave_type"] == k else ""} required>{h(v)}</label>' for k, v in LEAVE_TYPES.items())
     body = f'''<form class="edit-form" method="post" action="/apply/leave/{request_id}/edit" id="editForm">
@@ -128,6 +128,9 @@ def save_edit(request: Request, request_id: int,
         raise HTTPException(422, '休暇種類または休暇単位が不正です')
     if approver_id == user:
         raise HTTPException(422, '自分自身を承認者にはできません')
+    # 入力値に旧半休区分が残っていても除去してから、新しい区分を確定する。
+    reason = reason.replace('\r\n', '\n')
+    reason = re.sub(r'^(?:午前半休|午後半休)(?:\n|$)', '', reason, count=1)
     if len(reason) > 1990:
         raise HTTPException(422, '理由が長すぎます')
     if leave_unit == 'half':
