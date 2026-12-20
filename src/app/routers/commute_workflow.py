@@ -75,10 +75,12 @@ body{{font-family:system-ui,sans-serif;background:#f3f6fa;color:#233044;margin:0
 
 
 def parse_segments(form):
+    """Accept both the original apply.py form and the workflow edit form."""
     segments=[]
     total=Decimal('0')
     for i,label in enumerate(KINDS):
-        raw=str(form.get(f'amount_{i}', '')).strip()
+        prefix=['train1','train2','train3','bus1','vehicle'][i]
+        raw=str(form.get(f'amount_{i}', form.get(f'{prefix}_price',''))).strip()
         try:
             amount=Decimal(raw or '0')
         except InvalidOperation:
@@ -86,8 +88,25 @@ def parse_segments(form):
         if not amount.is_finite() or amount<0 or amount>Decimal('9999999999') or amount.as_tuple().exponent < -2:
             raise HTTPException(422, f'{label}の金額が不正です')
         total+=amount
-        segments.append({'kind':label,'from':str(form.get(f'from_{i}',''))[:200], 'to':str(form.get(f'to_{i}',''))[:200], 'line':str(form.get(f'line_{i}',''))[:200], 'amount':str(amount)})
+        line=str(form.get(f'line_{i}',form.get(f'{prefix}_line',form.get('vehicle_type','') if i==4 else '')))[:200]
+        segments.append({'kind':label,
+          'from':str(form.get(f'from_{i}',form.get(f'{prefix}_start','')))[:200],
+          'to':str(form.get(f'to_{i}',form.get(f'{prefix}_end','')))[:200],
+          'line':line, 'amount':str(amount)})
+    if total>Decimal('9999999999.99'):
+        raise HTTPException(422,'合計金額が上限を超えています')
     return segments,total
+
+
+def get_reason(form):
+    if form.get('reason'):
+        return str(form['reason'])[:100]
+    codes={'move':'転居','transfer':'転勤・異動','office_move':'事務所移転',
+           'price_change':'料金改定','route_change':'経路変更','other':'その他'}
+    key=str(form.get('change_reason',''))
+    reason=codes.get(key,'その他')
+    detail=str(form.get('reason_other','')).strip()
+    return (reason + ('：'+detail if detail else ''))[:100]
 
 
 def form_page(request, row=None, prefill=None):
@@ -138,7 +157,7 @@ async def commute_submit(request:Request):
     f=await request.form()
     verify(request,str(f.get('csrf','')))
     segments,total=parse_segments(f)
-    approver=str(f.get('approver_user_id',''))
+    approver=str(f.get('approver_user_id') or f.get('approver_id') or '')
     address_id=str(f.get('address_request_id','')).strip()
     if address_id: get_prefill(uid,address_id)
     with db() as conn:
@@ -146,7 +165,7 @@ async def commute_submit(request:Request):
         with conn.cursor() as c:
             c.execute('''INSERT INTO commute_requests(applicant_user_id,approver_user_id,address_request_id,approval_deadline,change_date,residence,reason,segments,total_amount)
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s) RETURNING request_id''',
-            (uid,approver,int(address_id) if address_id else None,str(f.get('approval_deadline')) or None,str(f.get('change_date')),str(f.get('residence',''))[:500],str(f.get('reason',''))[:100],json.dumps(segments,ensure_ascii=False),total))
+            (uid,approver,int(address_id) if address_id else None,str(f.get('approval_deadline')) or None,str(f.get('change_date')),str(f.get('residence',''))[:500],get_reason(f),json.dumps(segments,ensure_ascii=False),total))
             rid=c.fetchone()[0]
             c.execute('INSERT INTO commute_request_history(request_id,actor_user_id,action,new_status) VALUES(%s,%s,%s,%s)',(rid,uid,'CREATE','PENDING'))
     return RedirectResponse(f'/apply/commute/{rid}/complete',status_code=303)
@@ -184,14 +203,14 @@ async def edit_save(request:Request,rid:int):
     f=await request.form()
     verify(request,str(f.get('csrf','')))
     segments,total=parse_segments(f)
-    approver=str(f.get('approver_user_id',''))
+    approver=str(f.get('approver_user_id') or f.get('approver_id') or '')
     with db() as conn:
         row=get_owned(conn,rid,uid,lock=True)
         if row['status']!='PENDING': raise HTTPException(409,'申請中のみ編集できます')
         if not is_approver(conn,approver): raise HTTPException(422,'承認者が不正です')
         with conn.cursor() as c:
             c.execute('''UPDATE commute_requests SET approver_user_id=%s,approval_deadline=%s,change_date=%s,residence=%s,reason=%s,segments=%s::jsonb,total_amount=%s,updated_at=NOW() WHERE request_id=%s''',
-            (approver,str(f.get('approval_deadline')) or None,str(f.get('change_date')),str(f.get('residence',''))[:500],str(f.get('reason',''))[:100],json.dumps(segments,ensure_ascii=False),total,rid))
+            (approver,str(f.get('approval_deadline')) or None,str(f.get('change_date')),str(f.get('residence',''))[:500],get_reason(f),json.dumps(segments,ensure_ascii=False),total,rid))
             c.execute('INSERT INTO commute_request_history(request_id,actor_user_id,action,old_status,new_status) VALUES(%s,%s,%s,%s,%s)',(rid,uid,'EDIT','PENDING','PENDING'))
     return RedirectResponse('/apply/commute/mine',status_code=303)
 
