@@ -14,6 +14,7 @@ from app.routers import leave_edit
 from app.routers import leave_submit
 from app.routers import leave_views
 from app.routers import leave_withdraw
+from app.routers import address_submit
 from app.services.auth import get_access_token
 
 
@@ -78,6 +79,8 @@ app.include_router(leave_submit.router)
 app.include_router(leave_views.router)
 # 休暇申請_申請取り下げ
 app.include_router(leave_withdraw.router)
+# 住所変更申請_登録画面
+app.include_router(address_submit.router)
 
 
 # =====================================
