@@ -1,6 +1,8 @@
 import secrets
 from html import escape
-from fastapi import Request
+import os
+import psycopg
+from fastapi import Request, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
@@ -308,8 +310,27 @@ async def apply_name():
 
 # /apply/commute
 @router.get("/apply/commute", response_class=HTMLResponse)
-async def apply_commute():
-    return """
+async def apply_commute(request: Request, address_request_id: int | None = Query(None, ge=1)):
+    if not request.session.get("user_id"):
+        return RedirectResponse("/auth/login", status_code=303)
+    residence = ''
+    inherited_date = ''
+    if address_request_id is not None:
+        url = os.getenv('DATABASE_URL')
+        if not url:
+            raise HTTPException(503, 'DATABASE_URLが未設定です')
+        try:
+            with psycopg.connect(url, connect_timeout=10) as conn:
+                row = conn.execute("""SELECT new_address, change_date FROM address_requests
+                    WHERE request_id=%s AND applicant_user_id=%s AND commute_change=TRUE""",
+                    (address_request_id, request.session['user_id'])).fetchone()
+        except psycopg.Error as exc:
+            raise HTTPException(503, '住所変更申請の取得に失敗しました') from exc
+        if row is None:
+            raise HTTPException(404, '対象の住所変更申請が見つかりません')
+        residence = row[0] or ''
+        inherited_date = row[1].isoformat() if row[1] else ''
+    html = """
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>通勤定期代変更届</title><link rel="stylesheet" href="/static/style.css"><style>
   .commute-section{border:1px solid #d5dfec;border-radius:12px;margin:14px 0;background:#fff;overflow:hidden}
   .commute-section summary{cursor:pointer;list-style:none;padding:16px;background:#f2f6fc;color:#163e70;font-weight:700;display:flex;justify-content:space-between;gap:10px;align-items:center}
@@ -321,6 +342,10 @@ async def apply_commute():
   .commute-section input{max-width:100%;box-sizing:border-box}
   </style></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>通勤定期代変更届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/commute/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
 <input name="apply_date" type="hidden" value="{NOW}"/>
+<div class="field"><label for="commute_approver">承認者：</label>
+<select id="commute_approver" name="approver_id" required disabled>
+<option value="">承認者を読み込み中...</option></select>
+<p class="note" id="commute_approver_message" role="status" aria-live="polite"></p></div>
 <label>承認期限：</label>
 <input name="approval_deadline" type="date"/></div>
 <div class="field"><label>居住地：</label>
@@ -447,9 +472,42 @@ async def apply_commute():
     const form=button.closest('form');
     if(form)form.addEventListener('submit',e=>{if(!calculate())e.preventDefault();});
   })();
-  </script></body></html>
+  </script><script>
+(async function () {
+  const select = document.getElementById('commute_approver');
+  const message = document.getElementById('commute_approver_message');
+  const submit = document.querySelector('form[action="/apply/commute/submit"] button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const response = await fetch('/api/approvers', {credentials:'same-origin'});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const people = await response.json();
+    if (!Array.isArray(people)) throw new Error('Invalid response');
+    select.replaceChildren(new Option('承認者を選択してください', ''));
+    for (const person of people) {
+      if (typeof person.user_id === 'string' && person.user_id && typeof person.display_name === 'string') {
+        select.add(new Option(person.display_name, person.user_id));
+      }
+    }
+    if (select.options.length < 2) throw new Error('No approvers');
+    select.disabled = false;
+    if (submit) submit.disabled = false;
+    message.textContent = '承認者を選択してください。';
+  } catch (error) {
+    select.replaceChildren(new Option('承認者を取得できません', ''));
+    message.textContent = '承認者一覧を取得できません。画面を開き直してください。';
+  }
+})();
+</script></body></html>
 """
-
+    if address_request_id is not None:
+        html = html.replace('name="residence" type="text"',
+                            'name="residence" type="text" value="' + escape(residence, quote=True) + '"')
+        html = html.replace('name="change_date" type="date"',
+                            'name="change_date" type="date" value="' + escape(inherited_date, quote=True) + '"')
+        html = html.replace('name="change_reason" type="radio" value="move"',
+                            'name="change_reason" type="radio" value="move" checked')
+    return HTMLResponse(html, headers={"Cache-Control":"no-store"})
 
 # /apply/bank
 @router.get("/apply/bank", response_class=HTMLResponse)
