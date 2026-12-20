@@ -183,8 +183,8 @@ async def apply_leave(request: Request):
       const period = document.querySelector('input[name="half_period"]:checked')?.value;
       const prefix = period === 'afternoon' ? '午後半休' : '午前半休';
       const reason = document.getElementById('reason');
-      const cleaned = reason.value.replace(/^(午前半休|午後半休)\r?\n/, '');
-      reason.value = prefix + '\n' + cleaned;
+      const cleaned = reason.value.replace(/^(午前半休|午後半休)\\r?\\n/, '');
+      reason.value = prefix + '\\n' + cleaned;
     }
   });
 })();
