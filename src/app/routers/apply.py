@@ -1,3 +1,7 @@
+import secrets
+from html import escape
+from fastapi import Request
+from fastapi.responses import RedirectResponse
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
@@ -23,8 +27,12 @@ async def apply_top():
 
 # /apply/leave
 @router.get("/apply/leave", response_class=HTMLResponse)
-async def apply_leave():
-    return """
+async def apply_leave(request: Request):
+    if not request.session.get("user_id"):
+        return RedirectResponse("/auth/login", status_code=303)
+    csrf_token = secrets.token_urlsafe(32)
+    request.session["leave_csrf"] = csrf_token
+    html = """
     <!doctype html>
     <html lang="ja">
     <head>
@@ -43,6 +51,7 @@ async def apply_leave():
         <section class="card">
             <!-- API連携前: POST先は今後作成する /apply/leave/submit -->
             <form action="/apply/leave/submit" method="post">
+                <input type="hidden" name="csrf_token" value="__CSRF_TOKEN__">
                 <!-- 申請者IDはフォームに入れず、サーバー側でOAuthセッションから取得する -->
                 <!-- POSTのCSRFトークンはAPI実装時に追加する -->
                 <div class="field">
@@ -69,9 +78,16 @@ async def apply_leave():
                     <label for="leave_date">休暇日</label>
                     <input type="date" id="leave_date" name="leave_date" required>
                 </div>
-                <div class="field">
+                <div class="field" role="group" aria-label="休暇単位">
+                    <span>休暇単位</span>
+                    <div class="choices">
+                        <label class="choice"><input type="radio" name="leave_unit" value="full" checked>終日</label>
+                        <label class="choice"><input type="radio" name="leave_unit" value="half">半休</label>
+                    </div>
+                </div>
+                <div class="field" id="leave_days_field">
                     <label for="leave_days">休暇日数</label>
-                    <input type="number" id="leave_days" name="leave_days" min="0.5" max="365" step="0.5" required>
+                    <input type="number" id="leave_days" name="leave_days" value="1" min="0.5" max="365" step="0.5" required>
                 </div>
                 <div class="field">
                     <label for="reason">理由</label>
@@ -117,24 +133,49 @@ async def apply_leave():
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const pad = n => String(n).padStart(2, '0');
   const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
-  targetMonth.setDate(Math.min(today.getDate(), endDay));
-  const todayValue = fmt(today);
-  const deadlineValue = fmt(targetMonth);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
-    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
+  deadline.setDate(Math.min(today.getDate(), lastDay));
+  const todayStr = fmt(today);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
+})();
+</script>
+<script>
+(function () {
+  const daysField = document.getElementById('leave_days_field');
+  const daysInput = document.getElementById('leave_days');
+  const units = document.querySelectorAll('input[name="leave_unit"]');
+  let fullDays = '1';
+  function syncUnit() {
+    const half = document.querySelector('input[name="leave_unit"]:checked')?.value === 'half';
+    if (half) {
+      if (!daysField.hidden) fullDays = daysInput.value || '1';
+      daysInput.value = '0.5';
+      daysField.hidden = true;
+      daysField.style.display = 'none';
+    } else {
+      daysField.hidden = false;
+      daysField.style.display = '';
+      daysInput.value = fullDays;
+    }
+  }
+  units.forEach(unit => unit.addEventListener('change', syncUnit));
+  syncUnit();
+  const form = daysInput.closest('form');
+  form.addEventListener('submit', function () {
+    if (document.querySelector('input[name="leave_unit"]:checked')?.value === 'half') {
+      daysInput.value = '0.5';
+    }
   });
 })();
 </script>
 </body>
     </html>
     """
-
-
+    return HTMLResponse(html.replace("__CSRF_TOKEN__", escape(csrf_token, quote=True)), headers={"Cache-Control": "no-store"})
 # /apply/address
 @router.get("/apply/address", response_class=HTMLResponse)
 async def apply_address():
@@ -167,17 +208,14 @@ async def apply_address():
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const pad = n => String(n).padStart(2, '0');
   const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
-  targetMonth.setDate(Math.min(today.getDate(), endDay));
-  const todayValue = fmt(today);
-  const deadlineValue = fmt(targetMonth);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
-    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  });
+  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
+  deadline.setDate(Math.min(today.getDate(), lastDay));
+  const todayStr = fmt(today);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
 })();
 </script>
 </body></html>
@@ -206,17 +244,14 @@ async def apply_name():
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const pad = n => String(n).padStart(2, '0');
   const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
-  targetMonth.setDate(Math.min(today.getDate(), endDay));
-  const todayValue = fmt(today);
-  const deadlineValue = fmt(targetMonth);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
-    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  });
+  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
+  deadline.setDate(Math.min(today.getDate(), lastDay));
+  const todayStr = fmt(today);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
 })();
 </script>
 </body></html>
@@ -304,17 +339,14 @@ async def apply_commute():
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const pad = n => String(n).padStart(2, '0');
   const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
-  targetMonth.setDate(Math.min(today.getDate(), endDay));
-  const todayValue = fmt(today);
-  const deadlineValue = fmt(targetMonth);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
-    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  });
+  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
+  deadline.setDate(Math.min(today.getDate(), lastDay));
+  const todayStr = fmt(today);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
 })();
 </script>
 </body></html>
@@ -345,17 +377,14 @@ async def apply_bank():
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const pad = n => String(n).padStart(2, '0');
   const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
-  targetMonth.setDate(Math.min(today.getDate(), endDay));
-  const todayValue = fmt(today);
-  const deadlineValue = fmt(targetMonth);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
-    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  });
+  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
+  deadline.setDate(Math.min(today.getDate(), lastDay));
+  const todayStr = fmt(today);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
 })();
 </script>
 </body></html>
@@ -385,17 +414,14 @@ async def apply_late():
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const pad = n => String(n).padStart(2, '0');
   const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
-  targetMonth.setDate(Math.min(today.getDate(), endDay));
-  const todayValue = fmt(today);
-  const deadlineValue = fmt(targetMonth);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
-    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  });
+  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
+  deadline.setDate(Math.min(today.getDate(), lastDay));
+  const todayStr = fmt(today);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
 })();
 </script>
 </body></html>
@@ -426,17 +452,14 @@ async def apply_holidaywork():
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const pad = n => String(n).padStart(2, '0');
   const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
-  targetMonth.setDate(Math.min(today.getDate(), endDay));
-  const todayValue = fmt(today);
-  const deadlineValue = fmt(targetMonth);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
-    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  });
+  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
+  deadline.setDate(Math.min(today.getDate(), lastDay));
+  const todayStr = fmt(today);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
 })();
 </script>
 </body></html>
