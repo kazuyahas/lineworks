@@ -111,7 +111,26 @@ async def apply_leave():
         }
     })();
     </script>
-    </body>
+    <script>
+(function () {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
+  targetMonth.setDate(Math.min(today.getDate(), endDay));
+  const todayValue = fmt(today);
+  const deadlineValue = fmt(targetMonth);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
+    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+})();
+</script>
+</body>
     </html>
     """
 
@@ -142,7 +161,26 @@ async def apply_address():
 <textarea name="new_address" rows="3"></textarea></div>
 <div class="field"><label>旧住所：</label>
 <textarea name="old_address" rows="3"></textarea></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main></body></html>
+<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
+(function () {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
+  targetMonth.setDate(Math.min(today.getDate(), endDay));
+  const todayValue = fmt(today);
+  const deadlineValue = fmt(targetMonth);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
+    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+})();
+</script>
+</body></html>
 """
 
 
@@ -162,7 +200,26 @@ async def apply_name():
 <textarea name="reason" rows="4"></textarea></div>
 <div class="field"><label>変更日：</label>
 <input name="change_date" type="date"/></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main></body></html>
+<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
+(function () {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
+  targetMonth.setDate(Math.min(today.getDate(), endDay));
+  const todayValue = fmt(today);
+  const deadlineValue = fmt(targetMonth);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
+    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+})();
+</script>
+</body></html>
 """
 
 
@@ -241,7 +298,26 @@ async def apply_commute():
 <h2 class="section-title">通勤定期代合計</h2><div class="field">
 <label>合計金額：</label>
 <input name="total_price" type="number"/></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main></body></html>
+<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
+(function () {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
+  targetMonth.setDate(Math.min(today.getDate(), endDay));
+  const todayValue = fmt(today);
+  const deadlineValue = fmt(targetMonth);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
+    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+})();
+</script>
+</body></html>
 """
 
 
@@ -263,7 +339,26 @@ async def apply_bank():
 <input name="branch_code" type="text"/></div>
 <div class="field"><label>口座番号：</label>
 <input name="account_number" type="text"/></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main></body></html>
+<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
+(function () {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
+  targetMonth.setDate(Math.min(today.getDate(), endDay));
+  const todayValue = fmt(today);
+  const deadlineValue = fmt(targetMonth);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
+    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+})();
+</script>
+</body></html>
 """
 
 
@@ -284,7 +379,26 @@ async def apply_late():
 <input name="datetime" type="datetime-local"/></div>
 <div class="field"><label>理由：</label>
 <textarea name="reason" rows="4"></textarea></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main></body></html>
+<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
+(function () {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
+  targetMonth.setDate(Math.min(today.getDate(), endDay));
+  const todayValue = fmt(today);
+  const deadlineValue = fmt(targetMonth);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
+    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+})();
+</script>
+</body></html>
 """
 
 
@@ -306,6 +420,25 @@ async def apply_holidaywork():
 <textarea name="holiday_work_detail" rows="3"></textarea></div>
 <div class="field"><label>休日出勤の理由：</label>
 <textarea name="holiday_work_reason" rows="4"></textarea></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main></body></html>
+<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
+(function () {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const targetMonth = new Date(today.getFullYear(), today.getMonth()+3, 1);
+  const endDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth()+1, 0).getDate();
+  targetMonth.setDate(Math.min(today.getDate(), endDay));
+  const todayValue = fmt(today);
+  const deadlineValue = fmt(targetMonth);
+  document.querySelectorAll('input[name="approval_deadline"]').forEach(el => { if (!el.value) el.value = deadlineValue; });
+  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(el => { if (!el.value) el.value = todayValue; });
+  document.querySelectorAll('input[name="apply_date"]').forEach(el => { if (!el.value || el.value === '{NOW}') el.value = todayValue; });
+  document.querySelectorAll('input[type="datetime-local"]').forEach(el => {
+    if (!el.value) el.value = `${todayValue}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+})();
+</script>
+</body></html>
 """
 
