@@ -55,11 +55,14 @@ def approval_list(request: Request,
     try:
         with connect() as conn:
             total = conn.execute('SELECT count(*) AS n FROM leave_requests WHERE ' + where, params).fetchone()['n']
-            rows = conn.execute('''SELECT request_id, applicant_user_id, approver_user_id,
-                    leave_type, leave_date, leave_days, approval_deadline, applied_at,
-                    reason, status, decision_comment, decided_at
-                    FROM leave_requests WHERE ''' + where + '''
-                    ORDER BY applied_at DESC, request_id DESC LIMIT %s OFFSET %s''',
+            rows = conn.execute('''SELECT lr.request_id, lr.applicant_user_id, lr.approver_user_id,
+                    lr.leave_type, lr.leave_date, lr.leave_days, lr.approval_deadline, lr.applied_at,
+                    lr.reason, lr.status, lr.decision_comment, lr.decided_at,
+                    wu.display_name AS applicant_name
+                    FROM leave_requests lr
+                    LEFT JOIN workflow_users wu ON wu.user_id = lr.applicant_user_id
+                    WHERE ''' + where.replace('approver_user_id', 'lr.approver_user_id').replace('AND status', 'AND lr.status') + '''
+                    ORDER BY lr.applied_at DESC, lr.request_id DESC LIMIT %s OFFSET %s''',
                     params + [PAGE_SIZE, (page - 1) * PAGE_SIZE]).fetchall()
     except psycopg.Error as exc:
         log.exception('承認待ち一覧DB取得エラー')
@@ -85,7 +88,7 @@ def approval_list(request: Request,
             action = f'<p class="note">処理結果：{h(STATUS_LABELS.get(r["status"], r["status"]))}　{h(r["decision_comment"])}</p>'
         cards.append(f'''<article class="approval-card"><div class="card-head">
           <strong>申請番号：{h(r['request_id'])}</strong><span class="badge">{h(STATUS_LABELS.get(r['status'], r['status']))}</span></div>
-          <dl><dt>申請者ID</dt><dd>{h(r['applicant_user_id'])}</dd>
+          <dl><dt>申請者</dt><dd>{h(r['applicant_name'] or '氏名未登録')}</dd>
           <dt>申請日時</dt><dd>{h(applied_text)}</dd>
           <dt>休暇種類</dt><dd>{h(LEAVE_LABELS.get(r['leave_type'], r['leave_type']))}</dd>
           <dt>休暇日</dt><dd>{h(r['leave_date'])}</dd>
