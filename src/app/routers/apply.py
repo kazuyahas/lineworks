@@ -313,6 +313,8 @@ async def apply_name():
 async def apply_commute(request: Request, address_request_id: int | None = Query(None, ge=1)):
     if not request.session.get("user_id"):
         return RedirectResponse("/auth/login", status_code=303)
+    csrf_token = secrets.token_urlsafe(32)
+    request.session['commute_csrf'] = csrf_token
     residence = ''
     inherited_date = ''
     if address_request_id is not None:
@@ -340,7 +342,7 @@ async def apply_commute(request: Request, address_request_id: int | None = Query
   .commute-section .open-hint{font-size:12px;color:#56687b;font-weight:400}
   .commute-section-body{padding:12px 16px}
   .commute-section input{max-width:100%;box-sizing:border-box}
-  </style></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>通勤定期代変更届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/commute/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+  </style></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>通勤定期代変更届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/commute/submit" method="post"><input type="hidden" name="csrf" value="__COMMUTE_CSRF__"><input type="hidden" name="address_request_id" value="__ADDRESS_REQUEST_ID__"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
 <input name="apply_date" type="hidden" value="{NOW}"/>
 <div class="field"><label for="commute_approver">承認者：</label>
 <select id="commute_approver" name="approver_id" required disabled>
@@ -507,6 +509,8 @@ async def apply_commute(request: Request, address_request_id: int | None = Query
                             'name="change_date" type="date" value="' + escape(inherited_date, quote=True) + '"')
         html = html.replace('name="change_reason" type="radio" value="move"',
                             'name="change_reason" type="radio" value="move" checked')
+    html = html.replace('__COMMUTE_CSRF__', escape(csrf_token, quote=True))
+    html = html.replace('__ADDRESS_REQUEST_ID__', str(address_request_id or ''))
     return HTMLResponse(html, headers={"Cache-Control":"no-store"})
 
 # /apply/bank
