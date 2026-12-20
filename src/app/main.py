@@ -14,12 +14,10 @@ from app.routers import leave_edit
 from app.routers import leave_submit
 from app.routers import leave_views
 from app.routers import leave_withdraw
-from app.routers import address_submit
-from app.routers import address_edit, address_withdraw
-from app.routers import name_change_submit
-from app.routers import name_edit, name_withdraw
+from app.routers import address_submit,address_edit, address_withdraw
+from app.routers import name_change_submit,name_edit, name_withdraw
 from app.routers import commute_workflow
-from app.routers import bank_submit
+from app.routers import bank_submit,bank_edit, bank_withdraw
 from app.services.auth import get_access_token
 
 
@@ -92,6 +90,8 @@ app.include_router(name_withdraw.router)
 app.include_router(commute_workflow.router)
 #口座変更申請
 app.include_router(bank_submit.router)
+app.include_router(bank_edit.router)
+app.include_router(bank_withdraw.router)
 
 # =====================================
 # Render スリープ防止用API
