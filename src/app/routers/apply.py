@@ -513,43 +513,12 @@ async def apply_commute(request: Request, address_request_id: int | None = Query
     html = html.replace('__ADDRESS_REQUEST_ID__', str(address_request_id or ''))
     return HTMLResponse(html, headers={"Cache-Control":"no-store"})
 
-# /apply/bank
-@router.get("/apply/bank", response_class=HTMLResponse)
-async def apply_bank():
-    return """
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>給与・賞与振込口座届</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>給与・賞与振込口座届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/bank/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
-<input name="apply_date" type="hidden" value="{NOW}"/>
-<label>承認期限：</label>
-<input name="approval_deadline" type="date"/></div>
-<div class="field"><label>銀行名：</label>
-<input name="bank_name" type="text"/></div>
-<div class="field"><label>銀行コード：</label>
-<input name="bank_code" type="text"/></div>
-<div class="field"><label>支店名：</label>
-<input name="branch_name" type="text"/></div>
-<div class="field"><label>支店コード：</label>
-<input name="branch_code" type="text"/></div>
-<div class="field"><label>口座番号：</label>
-<input name="account_number" type="text"/></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
-(function () {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const pad = n => String(n).padStart(2, '0');
-  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
-  deadline.setDate(Math.min(today.getDate(), lastDay));
-  const todayStr = fmt(today);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
-})();
-</script>
-</body></html>
-"""
-
+# /apply/bank : 新しい登録画面へ転送
+@router.get("/apply/bank")
+async def apply_bank(request: Request):
+    if not request.session.get("user_id"):
+        return RedirectResponse("/auth/login", status_code=303)
+    return RedirectResponse("/apply/bank/new", status_code=303)
 
 # /apply/late
 @router.get("/apply/late", response_class=HTMLResponse)
