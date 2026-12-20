@@ -310,7 +310,16 @@ async def apply_name():
 @router.get("/apply/commute", response_class=HTMLResponse)
 async def apply_commute():
     return """
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>通勤定期代変更届</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>通勤定期代変更届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/commute/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>通勤定期代変更届</title><link rel="stylesheet" href="/static/style.css"><style>
+  .commute-section{border:1px solid #d5dfec;border-radius:12px;margin:14px 0;background:#fff;overflow:hidden}
+  .commute-section summary{cursor:pointer;list-style:none;padding:16px;background:#f2f6fc;color:#163e70;font-weight:700;display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .commute-section summary::-webkit-details-marker{display:none}
+  .commute-section summary:after{content:"＋";font-size:22px}
+  .commute-section[open] summary:after{content:"－"}
+  .commute-section .open-hint{font-size:12px;color:#56687b;font-weight:400}
+  .commute-section-body{padding:12px 16px}
+  .commute-section input{max-width:100%;box-sizing:border-box}
+  </style></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>通勤定期代変更届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/commute/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
 <input name="apply_date" type="hidden" value="{NOW}"/>
 <label>承認期限：</label>
 <input name="approval_deadline" type="date"/></div>
@@ -329,7 +338,7 @@ async def apply_commute():
 </div>
 <label>その他（理由詳細）：</label>
 <input name="reason_other" type="text"/></div>
-<h2 class="section-title">新区間（電車１）</h2><div class="field">
+<details class="commute-section"><summary role="button">新区間（電車１） <span class="open-hint">タップして入力</span></summary><div class="commute-section-body"><div class="field">
 <label>路線名：</label>
 <input name="train1_line" type="text"/></div>
 <div class="field"><label>区間 開始：</label>
@@ -338,7 +347,8 @@ async def apply_commute():
 <input name="train1_end" type="text"/></div>
 <div class="field"><label>定期代：</label>
 <input name="train1_price" type="number"/></div>
-<h2 class="section-title">新区間（電車２）</h2><div class="field">
+</div></details>
+  <details class="commute-section"><summary role="button">新区間（電車２） <span class="open-hint">タップして入力</span></summary><div class="commute-section-body"><div class="field">
 <label>路線名：</label>
 <input name="train2_line" type="text"/></div>
 <div class="field"><label>区間 開始：</label>
@@ -347,7 +357,8 @@ async def apply_commute():
 <input name="train2_end" type="text"/></div>
 <div class="field"><label>定期代：</label>
 <input name="train2_price" type="number"/></div>
-<h2 class="section-title">新区間（電車３）</h2><div class="field">
+</div></details>
+  <details class="commute-section"><summary role="button">新区間（電車３） <span class="open-hint">タップして入力</span></summary><div class="commute-section-body"><div class="field">
 <label>路線名：</label>
 <input name="train3_line" type="text"/></div>
 <div class="field"><label>区間 開始：</label>
@@ -356,7 +367,8 @@ async def apply_commute():
 <input name="train3_end" type="text"/></div>
 <div class="field"><label>定期代：</label>
 <input name="train3_price" type="number"/></div>
-<h2 class="section-title">新区間（バス１）</h2><div class="field">
+</div></details>
+  <details class="commute-section"><summary role="button">新区間（バス１） <span class="open-hint">タップして入力</span></summary><div class="commute-section-body"><div class="field">
 <label>路線名：</label>
 <input name="bus1_line" type="text"/></div>
 <div class="field"><label>利用区間 開始：</label>
@@ -365,7 +377,8 @@ async def apply_commute():
 <input name="bus1_end" type="text"/></div>
 <div class="field"><label>定期代：</label>
 <input name="bus1_price" type="number"/></div>
-<h2 class="section-title">交通用具利用の場合</h2><div class="field">
+</div></details>
+  <details class="commute-section"><summary role="button">交通用具利用の場合 <span class="open-hint">タップして入力</span></summary><div class="commute-section-body"><div class="field">
 <label class="radio-title">交通用具：</label>
 <div class="radio-vertical">
 <label><input name="vehicle_type" type="radio" value="bicycle"/> 自転車</label>
@@ -378,9 +391,12 @@ async def apply_commute():
 <input name="vehicle_end" type="text"/></div>
 <div class="field"><label>利用料金：</label>
 <input name="vehicle_price" type="number"/></div>
-<h2 class="section-title">通勤定期代合計</h2><div class="field">
+</div></details>
+  <h2 class="section-title">通勤定期代合計</h2><div class="field">
 <label>合計金額：</label>
-<input name="total_price" type="number"/></div>
+<input name="total_price" type="number" min="0" step="1" value="0" readonly aria-live="polite"/>
+  <button type="button" class="btn secondary" id="calculate_commute_total">合計計算</button>
+  <p class="note" id="commute_total_breakdown" aria-live="polite">各区間の金額を入力して「合計計算」を押してください。</p></div>
 <div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
 (function () {
   const now = new Date();
@@ -397,7 +413,41 @@ async def apply_commute():
   document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
 })();
 </script>
-</body></html>
+<script>
+  (function(){
+    const keys=['train1','train2','train3','bus1','vehicle'];
+    const total=document.querySelector('input[name="total_price"]');
+    const breakdown=document.getElementById('commute_total_breakdown');
+    const button=document.getElementById('calculate_commute_total');
+    function calculate(){
+      let sum=0;
+      const entries=[];
+      for(const key of keys){
+        const el=document.querySelector('input[name="'+key+'_price"]');
+        if(!el) continue;
+        const raw=el.value.trim();
+        const n=raw===''?0:Number(raw);
+        if(!Number.isSafeInteger(n)||n<0){
+          el.setCustomValidity('0以上の整数を入力してください');el.reportValidity();
+          total.value='';breakdown.textContent='金額を確認してください。';return false;
+        }
+        el.setCustomValidity('');sum+=n;
+        if(raw!=='') entries.push(key.replace('train','電車').replace('bus','バス').replace('vehicle','交通用具')+'：'+n.toLocaleString('ja-JP')+'円');
+      }
+      if(!Number.isSafeInteger(sum)){total.value='';breakdown.textContent='合計金額が大きすぎます。';return false;}
+      total.value=String(sum);
+      breakdown.textContent=(entries.join(' ＋ ')||'入力金額なし')+' ＝ '+sum.toLocaleString('ja-JP')+'円';
+      return true;
+    }
+    button.addEventListener('click',calculate);
+    document.querySelectorAll('input[name$="_price"]').forEach(el=>{
+      if(el.name==='total_price')return;
+      el.min='0';el.step='1';el.addEventListener('input',()=>{total.value='';breakdown.textContent='金額が変更されました。「合計計算」を押してください。';el.setCustomValidity('');});
+    });
+    const form=button.closest('form');
+    if(form)form.addEventListener('submit',e=>{if(!calculate())e.preventDefault();});
+  })();
+  </script></body></html>
 """
 
 
