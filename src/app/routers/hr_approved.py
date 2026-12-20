@@ -10,6 +10,42 @@ router = APIRouter()
 KINDS = {'leave':('休暇申請','leave_requests'),'address':('住所変更申請','address_requests'),'name':('氏名変更申請','name_change_requests'),'commute':('通勤定期代変更届','commute_requests'),'bank':('給与・賞与振込口座届','bank_requests')}
 LABELS = {'request_id':'申請番号','applicant_user_id':'申請者','approver_user_id':'承認者','applied_at':'申請日時','approval_deadline':'承認期限','decided_at':'承認日時','status':'申請状態','decision_comment':'承認コメント','updated_at':'更新日時','withdrawn_at':'取り下げ日時','change_date':'変更日','effective_date':'適用日','change_reason':'変更理由','reason':'理由','old_name':'変更前氏名','new_name':'変更後氏名','old_address':'旧住所','new_address':'新住所','address_type':'住所区分','commute_change':'通勤経路変更','nearest_station':'最寄り駅','segments':'交通経路・区間情報','total_amount':'合計金額','amount':'金額','residence':'居住地','transfer_target':'振込対象','account_last4':'口座番号末尾4桁','leave_type':'休暇種類','start_date':'開始日','end_date':'終了日','leave_days':'休暇日数','applicant_name':'申請者名','approver_name':'承認者名','account_number':'口座番号','bank_code':'銀行コード','bank_name':'銀行名','branch_code':'支店コード','branch_name':'支店名','account_type':'預金種目','account_holder':'口座名義','account_holder_kana':'口座名義（カナ）'}
 
+# 申請画面で使用している選択肢の表示名
+CHOICES = {
+ 'status': {'APPROVED':'承認済み','PENDING':'申請中','REJECTED':'却下','WITHDRAWN':'取り下げ'},
+ 'leave_type': {'paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'},
+ 'leave_unit': {'full':'終日','half':'半休'},
+ 'half_period': {'morning':'午前半休','afternoon':'午後半休'},
+ 'address_type': {'own':'持ち家','rent':'賃貸','parent':'親元','company_house':'社宅','company_contract':'会社契約'},
+ 'change_reason': {'move':'転居','transfer':'転勤・異動','office_move':'事務所移転','price_change':'料金改定','route_change':'経路変更','other':'その他'},
+ 'vehicle_type': {'bicycle':'自転車','bike':'バイク','car':'乗用車'},
+ 'account_type': {'ordinary':'普通','current':'当座','savings':'貯蓄','normal':'普通','checking':'当座'},
+ 'deposit_type': {'ordinary':'普通','current':'当座'},
+ 'transfer_target': {'salary':'給与','bonus':'賞与','both':'給与・賞与'},
+ 'commute_change': {True:'あり',False:'なし'},
+}
+LABELS.update({'leave_unit':'休暇単位','half_period':'半休区分','vehicle_type':'交通用具','deposit_type':'預金種目','reason_other':'その他の理由','total_price':'合計金額','bank_branch_code':'支店コード'})
+
+def display_value(key, value):
+    if isinstance(value, datetime):
+        return value.strftime('%Y-%m-%d %H:%M')
+    if isinstance(value, date):
+        return value.strftime('%Y-%m-%d')
+    mapping = CHOICES.get(key, {})
+    if isinstance(value, (str,bool)) and value in mapping:
+        return mapping[value]
+    if isinstance(value, list):
+        return [translate_nested(v) for v in value]
+    if isinstance(value, dict):
+        return translate_nested(value)
+    return value
+
+def translate_nested(value):
+    if isinstance(value, list): return [translate_nested(v) for v in value]
+    if isinstance(value, dict):
+        return {LABELS.get(k,k): display_value(k,v) for k,v in value.items()}
+    return value
+
 def esc(x):
     if isinstance(x, (dict,list)): x=json.dumps(x,ensure_ascii=False,indent=2,default=str)
     return html.escape('' if x is None else str(x),quote=True)
@@ -64,7 +100,7 @@ def index(request:Request,kind:str='leave',page_no:int=Query(1,ge=1)):
     for r in rows:
         applicant=lookup.get(str(r['applicant_user_id'])) or '氏名未登録'
         approver=lookup.get(str(r['approver_user_id'])) or '氏名未登録'
-        body+=f'<tr><td>{esc(r["request_id"])}</td><td>{esc(applicant)}</td><td>{esc(approver)}</td><td>{esc(r["applied_at"])}</td><td>{esc(r["decided_at"])}</td><td><a href="/apply/hr/approved/{kind}/{r["request_id"]}">全項目を確認</a></td></tr>'
+        body+=f'<tr><td>{esc(r["request_id"])}</td><td>{esc(applicant)}</td><td>{esc(approver)}</td><td>{esc(display_value("applied_at",r["applied_at"]))}</td><td>{esc(display_value("decided_at",r["decided_at"]))}</td><td><a href="/apply/hr/approved/{kind}/{r["request_id"]}">全項目を確認</a></td></tr>'
     if not rows:body+='<tr><td colspan="6">該当データはありません</td></tr>'
     body+='</table>'
     if page_no>1:body+=f'<a href="?kind={kind}&page_no={page_no-1}">前へ</a>　'
@@ -89,5 +125,5 @@ def detail(request:Request,kind:str,request_id:int):
         if key=='account_payload_encrypted':continue
         if key in ('applicant_user_id','approver_user_id'):
             value=lookup.get(str(value)) or '氏名未登録'
-        body+=f'<tr><th>{esc(LABELS.get(key,key.replace("_"," ")))}</th><td><pre>{esc(value)}</pre></td></tr>'
+        body+=f'<tr><th>{esc(LABELS.get(key,key.replace("_"," ")))}</th><td><pre>{esc(display_value(key,value))}</pre></td></tr>'
     return render('承認済み申請詳細',body+'</table></section>')
