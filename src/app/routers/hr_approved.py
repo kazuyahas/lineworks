@@ -1,141 +1,93 @@
-"""総務部専用・承認済み申請の参照画面。"""
-import os
-import json
-import html
-import logging
+import os, json, html
 from datetime import date, datetime
 from decimal import Decimal
-from fastapi import APIRouter, HTTPException, Request, Query
-from fastapi.responses import HTMLResponse
 import psycopg
 from psycopg.rows import dict_row
+from fastapi import APIRouter, Request, HTTPException, Query
+from fastapi.responses import HTMLResponse
 
 router = APIRouter()
-LOG = logging.getLogger(__name__)
-KINDS = {
-    'leave': ('休暇申請', 'leave_requests'),
-    'address': ('住所変更申請', 'address_requests'),
-    'name': ('氏名変更申請', 'name_change_requests'),
-    'commute': ('通勤定期代変更届', 'commute_requests'),
-    'bank': ('給与・賞与振込口座届', 'bank_requests'),
-}
-# DBテーブル名は固定のホワイトリストのみ。ユーザー入力をSQLに埋め込まない。
-HIDDEN = {'account_payload_encrypted'}
+KINDS = {'leave':('休暇申請','leave_requests'),'address':('住所変更申請','address_requests'),'name':('氏名変更申請','name_change_requests'),'commute':('通勤定期代変更届','commute_requests'),'bank':('給与・賞与振込口座届','bank_requests')}
+LABELS = {'request_id':'申請番号','applicant_user_id':'申請者','approver_user_id':'承認者','applied_at':'申請日時','approval_deadline':'承認期限','decided_at':'承認日時','status':'申請状態','decision_comment':'承認コメント','updated_at':'更新日時','withdrawn_at':'取り下げ日時','change_date':'変更日','effective_date':'適用日','change_reason':'変更理由','reason':'理由','old_name':'変更前氏名','new_name':'変更後氏名','old_address':'旧住所','new_address':'新住所','address_type':'住所区分','commute_change':'通勤経路変更','nearest_station':'最寄り駅','segments':'交通経路・区間情報','total_amount':'合計金額','amount':'金額','residence':'居住地','transfer_target':'振込対象','account_last4':'口座番号末尾4桁','leave_type':'休暇種類','start_date':'開始日','end_date':'終了日','leave_days':'休暇日数','applicant_name':'申請者名','approver_name':'承認者名','account_number':'口座番号','bank_code':'銀行コード','bank_name':'銀行名','branch_code':'支店コード','branch_name':'支店名','account_type':'預金種目','account_holder':'口座名義','account_holder_kana':'口座名義（カナ）'}
 
+def esc(x):
+    if isinstance(x, (dict,list)): x=json.dumps(x,ensure_ascii=False,indent=2,default=str)
+    return html.escape('' if x is None else str(x),quote=True)
 
-def authorized(request: Request):
-    uid = str(request.session.get('user_id') or '')
-    allowed = {x.strip() for x in os.getenv('HR_USER_IDS', '').split(',') if x.strip()}
-    if not uid:
-        raise HTTPException(401, 'ログインしてください')
-    if not allowed or uid not in allowed:
-        raise HTTPException(403, '総務部の閲覧権限がありません')
-    return uid
+def auth(req):
+    uid=str(req.session.get('user_id') or '')
+    allowed={v.strip() for v in os.getenv('HR_USER_IDS','').split(',') if v.strip()}
+    if not uid: raise HTTPException(401,'ログインしてください')
+    if uid not in allowed: raise HTTPException(403,'総務部の閲覧権限がありません')
 
+def names(cur, ids):
+    ids=list({str(x) for x in ids if x})
+    if not ids:return {}
+    cur.execute('SELECT user_id, display_name FROM workflow_users WHERE user_id = ANY(%s)',(ids,))
+    result={str(r['user_id']):r['display_name'] for r in cur.fetchall()}
+    # 承認者マスターにのみ存在する人も補完
+    cur.execute('SELECT user_id, display_name FROM workflow_approvers WHERE user_id = ANY(%s)',(ids,))
+    for r in cur.fetchall(): result.setdefault(str(r['user_id']),r['display_name'])
+    return result
 
-def plain(value):
-    if isinstance(value, (datetime, date)):
-        return value.isoformat(sep=' ') if isinstance(value, datetime) else value.isoformat()
-    if isinstance(value, Decimal):
-        return str(value)
-    if isinstance(value, (dict, list)):
-        return json.dumps(value, ensure_ascii=False, indent=2, default=str)
-    return '' if value is None else str(value)
-
-
-def bank_fields(row):
-    cipher = row.pop('account_payload_encrypted', None)
-    if not cipher:
-        return
-    key = os.getenv('BANK_FERNET_KEY')
+def bank_decrypt(record):
+    encrypted=record.pop('account_payload_encrypted',None)
+    if not encrypted:return
+    key=os.getenv('BANK_FERNET_KEY')
     if not key:
-        row['口座情報'] = '暗号化キーが未設定のため表示できません'
-        return
+        record['口座情報']='暗号化キー未設定';return
     try:
         from cryptography.fernet import Fernet
-        data = json.loads(Fernet(key.encode()).decrypt(cipher.encode() if isinstance(cipher, str) else cipher))
-        if isinstance(data, dict):
-            for k, v in data.items():
-                row['口座情報.' + str(k)] = v
-        else:
-            row['口座情報'] = data
+        data=json.loads(Fernet(key.encode()).decrypt(encrypted.encode() if isinstance(encrypted,str) else encrypted))
+        if isinstance(data,dict):
+            for k,v in data.items():record[k]=v
+        else:record['口座情報']=data
     except Exception:
-        LOG.exception('銀行口座情報の復号に失敗')
-        row['口座情報'] = '復号に失敗しました（管理者に確認してください）'
+        record['口座情報']='復号できませんでした。管理者に確認してください'
 
+def render(title,body):
+    return HTMLResponse('<!doctype html><html lang="ja"><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{font-family:Meiryo,system-ui;background:#f4f6fa;color:#203047}main{max-width:1350px;margin:30px auto}section{background:white;border-radius:12px;padding:22px;margin:16px 0}table{width:100%;border-collapse:collapse}th,td{padding:12px;border-bottom:1px solid #dde4ef;text-align:left;vertical-align:top}th{background:#eaf1fa;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:0}select,button{padding:10px}button{background:#175cd3;color:white;border:0;border-radius:6px}a{color:#175cd3}</style><main>'+body+'</main></html>',headers={'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'})
 
-def page(title, body):
-    return HTMLResponse('''<!doctype html><html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>''' + html.escape(title) + '''</title><style>
-body{font-family:system-ui,"Meiryo",sans-serif;background:#f3f6fa;color:#203047;margin:0}
-main{max-width:1350px;margin:28px auto;padding:0 24px}
-h1{font-size:25px}.panel{background:white;border-radius:12px;padding:22px;margin:18px 0;box-shadow:0 2px 10px #dce3ee}
-select,button{padding:11px 16px;border-radius:7px;border:1px solid #aebbd0;font-size:15px}
-button{background:#175cd3;color:white;border:0;cursor:pointer}
-table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #e4eaf2;padding:12px;text-align:left;vertical-align:top}
-th{background:#eaf1fa;white-space:nowrap}tr:hover{background:#f6faff}
-a{color:#1454b8}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:inherit}
-.note{color:#596a80;font-size:13px}.scroll{overflow-x:auto}.details{max-width:1000px}
-</style></head><body><main>''' + body + '</main></body></html>', headers={'Cache-Control':'no-store, no-cache, must-revalidate', 'Pragma':'no-cache', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer'})
-
-
-def esc(v):
-    return html.escape(plain(v), quote=True)
-
-
-@router.get('/apply/hr/approved', response_class=HTMLResponse)
-def approved_list(request: Request, kind: str = Query('leave'), page_no: int = Query(1, ge=1)):
-    authorized(request)
-    if kind not in KINDS:
-        raise HTTPException(400, '申請種類が不正です')
-    label, table = KINDS[kind]
-    limit = 50
-    with psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row) as conn:
+@router.get('/apply/hr/approved')
+def index(request:Request,kind:str='leave',page_no:int=Query(1,ge=1)):
+    auth(request)
+    if kind not in KINDS:raise HTTPException(400,'申請種類が不正です')
+    title,table=KINDS[kind]
+    with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row) as conn:
         with conn.cursor() as cur:
-            cur.execute(f'SELECT COUNT(*) AS n FROM {table} WHERE status = %s', ('APPROVED',))
-            total = cur.fetchone()['n']
-            cur.execute(f'''SELECT request_id, applicant_user_id, approver_user_id, applied_at, decided_at
-                             FROM {table} WHERE status = %s
-                             ORDER BY decided_at DESC NULLS LAST, request_id DESC LIMIT %s OFFSET %s''',
-                        ('APPROVED', limit, (page_no-1)*limit))
-            rows = cur.fetchall()
-    opts = ''.join(f'<option value="{k}" {"selected" if k == kind else ""}>{esc(v[0])}</option>' for k,v in KINDS.items())
-    body = '<h1>総務部　承認済み申請一覧</h1><section class="panel"><form method="get"><label>申請種類　<select name="kind">' + opts + '</select></label> <button>検索する</button></form></section>'
-    body += f'<section class="panel"><h2>{esc(label)}　{total}件</h2><div class="scroll"><table><thead><tr><th>申請番号</th><th>申請者ID</th><th>承認者ID</th><th>申請日時</th><th>承認日時</th><th>詳細</th></tr></thead><tbody>'
+            cur.execute(f'SELECT count(*) AS n FROM {table} WHERE status=%s',('APPROVED',));count=cur.fetchone()['n']
+            cur.execute(f'SELECT request_id,applicant_user_id,approver_user_id,applied_at,decided_at FROM {table} WHERE status=%s ORDER BY decided_at DESC NULLS LAST,request_id DESC LIMIT 50 OFFSET %s',('APPROVED',(page_no-1)*50))
+            rows=cur.fetchall();lookup=names(cur,[x for r in rows for x in (r['applicant_user_id'],r['approver_user_id'])])
+    options=''.join(f'<option value="{k}" {"selected" if k==kind else ""}>{esc(v[0])}</option>' for k,v in KINDS.items())
+    body='<h1>総務部　承認済み申請一覧</h1><section><form><label>申請種類　<select name="kind">'+options+'</select></label> <button>検索する</button></form></section>'
+    body+=f'<section><h2>{esc(title)}　{count}件</h2><table><tr><th>申請番号</th><th>申請者</th><th>承認者</th><th>申請日時</th><th>承認日時</th><th>詳細</th></tr>'
     for r in rows:
-        rid = r['request_id']
-        body += '<tr>' + ''.join(f'<td>{esc(r.get(k))}</td>' for k in ('request_id','applicant_user_id','approver_user_id','applied_at','decided_at')) + f'<td><a href="/apply/hr/approved/{kind}/{rid}">全項目を確認</a></td></tr>'
-    if not rows:
-        body += '<tr><td colspan="6">該当する承認済み申請はありません。</td></tr>'
-    body += '</tbody></table></div>'
-    if page_no > 1:
-        body += f'<a href="?kind={kind}&page_no={page_no-1}">前へ</a>　'
-    if page_no*limit < total:
-        body += f'<a href="?kind={kind}&page_no={page_no+1}">次へ</a>'
-    body += '</section><p class="note">総務部専用・参照のみ。1ページ50件。</p>'
-    return page('承認済み申請一覧', body)
+        applicant=lookup.get(str(r['applicant_user_id'])) or '氏名未登録'
+        approver=lookup.get(str(r['approver_user_id'])) or '氏名未登録'
+        body+=f'<tr><td>{esc(r["request_id"])}</td><td>{esc(applicant)}</td><td>{esc(approver)}</td><td>{esc(r["applied_at"])}</td><td>{esc(r["decided_at"])}</td><td><a href="/apply/hr/approved/{kind}/{r["request_id"]}">全項目を確認</a></td></tr>'
+    if not rows:body+='<tr><td colspan="6">該当データはありません</td></tr>'
+    body+='</table>'
+    if page_no>1:body+=f'<a href="?kind={kind}&page_no={page_no-1}">前へ</a>　'
+    if page_no*50<count:body+=f'<a href="?kind={kind}&page_no={page_no+1}">次へ</a>'
+    return render('承認済み申請一覧',body+'</section>')
 
-
-@router.get('/apply/hr/approved/{kind}/{request_id}', response_class=HTMLResponse)
-def approved_detail(request: Request, kind: str, request_id: int):
-    authorized(request)
-    if kind not in KINDS:
-        raise HTTPException(404, '申請種類が不正です')
-    label, table = KINDS[kind]
-    with psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row) as conn:
+@router.get('/apply/hr/approved/{kind}/{request_id}')
+def detail(request:Request,kind:str,request_id:int):
+    auth(request)
+    if kind not in KINDS:raise HTTPException(404)
+    title,table=KINDS[kind]
+    with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row) as conn:
         with conn.cursor() as cur:
-            cur.execute(f'SELECT * FROM {table} WHERE request_id = %s AND status = %s', (request_id, 'APPROVED'))
-            record = cur.fetchone()
-    if not record:
-        raise HTTPException(404, '承認済み申請が見つかりません')
-    record = dict(record)
-    if kind == 'bank':
-        bank_fields(record)
-    for field in HIDDEN:
-        record.pop(field, None)
-    body = f'<h1>{esc(label)}　申請番号 {request_id}</h1><p><a href="/apply/hr/approved?kind={kind}">← 一覧へ戻る</a></p><section class="panel details"><table><tbody>'
-    for k, v in record.items():
-        body += f'<tr><th>{esc(k)}</th><td><pre>{esc(v)}</pre></td></tr>'
-    body += '</tbody></table></section><p class="note">総務部専用・参照のみ。画面共有・印刷時は個人情報に注意してください。</p>'
-    return page('承認済み申請詳細', body)
+            cur.execute(f'SELECT * FROM {table} WHERE request_id=%s AND status=%s',(request_id,'APPROVED'))
+            row=cur.fetchone()
+            if not row:raise HTTPException(404,'承認済み申請がありません')
+            record=dict(row)
+            lookup=names(cur,[record.get('applicant_user_id'),record.get('approver_user_id')])
+    if kind=='bank':bank_decrypt(record)
+    body=f'<h1>{esc(title)}　申請番号 {request_id}</h1><p><a href="/apply/hr/approved?kind={kind}">一覧へ戻る</a></p><section><table>'
+    for key,value in record.items():
+        if key=='account_payload_encrypted':continue
+        if key in ('applicant_user_id','approver_user_id'):
+            value=lookup.get(str(value)) or '氏名未登録'
+        body+=f'<tr><th>{esc(LABELS.get(key,key.replace("_"," ")))}</th><td><pre>{esc(value)}</pre></td></tr>'
+    return render('承認済み申請詳細',body+'</table></section>')
