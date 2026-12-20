@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter()
 STATUS = {'PENDING':'申請中','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ'}
-KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届'}
+KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届'}
 LEAVE = {'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD = {'3m':'直近3か月','1y':'1年以内','all':'全期間'}
 PAGE_SIZE = 20
@@ -62,7 +62,8 @@ def fetch(uid,status,period,kind,leave_type,page):
       'leave':('leave_requests', 'r.leave_date', 'r.leave_type', 'r.leave_days', 'r.reason','NULL::jsonb'),
       'address':('address_requests','r.change_date','r.address_type','NULL::numeric','r.new_address','NULL::jsonb'),
       'name':('name_change_requests','r.change_date','NULL::text','NULL::numeric',"concat_ws(' → ', r.old_name, r.new_name) || CASE WHEN r.reason IS NOT NULL AND r.reason <> '' THEN ' / ' || r.reason ELSE '' END","NULL::jsonb"),
-      'commute':('commute_requests','r.change_date','NULL::text','NULL::numeric',"r.residence || ' / ' || r.reason || ' / 合計 ' || r.total_amount::text || '円'",'r.segments')
+      'commute':('commute_requests','r.change_date','NULL::text','NULL::numeric',"r.residence || ' / ' || r.reason || ' / 合計 ' || r.total_amount::text || '円'",'r.segments'),
+      'bank':('bank_requests','r.effective_date','r.transfer_target','NULL::numeric',"CASE r.change_reason WHEN 'new' THEN '新規登録' WHEN 'change' THEN '口座変更' ELSE 'その他' END || ' / 口座番号：***' || r.account_last4",'NULL::jsonb')
     }
     for typ,(table,target,subtype,days,details,segments) in defs.items():
         if kind not in ('all',typ): continue
@@ -97,6 +98,9 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
     commute_csrf=request.session.get('commute_csrf')
     if not commute_csrf:
         commute_csrf=secrets.token_urlsafe(32);request.session['commute_csrf']=commute_csrf
+    bank_csrf=request.session.get('bank_csrf')
+    if not bank_csrf:
+        bank_csrf=secrets.token_urlsafe(32);request.session['bank_csrf']=bank_csrf
     rows,total=fetch(str(uid),status,period,kind,lt,page)
     filters=(select_field('status','ステータス',{'all':'すべて',**STATUS},status)+
              select_field('period','期間（申請日時基準）',PERIOD,period)+
@@ -114,6 +118,11 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
             fields=f'<dt>住所変更日</dt><dd>{h(r["target_date"])}</dd><dt>新住所</dt><dd>{h(r["details"])}</dd>'
         elif typ=='name':
             fields=f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd>'
+        elif typ=='bank':
+            targets={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
+            fields=(f'<dt>変更適用日</dt><dd>{h(r["target_date"])}</dd>'
+                    f'<dt>振込対象</dt><dd>{h(targets.get(r["subtype"],r["subtype"]))}</dd>'
+                    f'<dt>変更内容</dt><dd>{h(r["details"])}</dd>')
         else:
             fields=(f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd>'
                     f'<dt>通勤経路</dt><dd>{commute_route_html(r["segments"])}</dd>'
@@ -128,6 +137,10 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
                 actions=(f'<a class="btn primary" href="/apply/commute/{rid}/edit">編集する</a>'
                   f'<form method="post" action="/apply/commute/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
                   f'<input type="hidden" name="csrf" value="{h(commute_csrf)}"><button class="btn secondary">取り下げる</button></form>')
+            elif typ=='bank':
+                actions=(f'<a class="btn primary" href="/apply/bank/{rid}/edit">編集する</a>'
+                  f'<form method="post" action="/apply/bank/{rid}/withdraw" onsubmit="return confirm(\'この口座届を取り下げますか？\')">'
+                  f'<input type="hidden" name="csrf" value="{h(bank_csrf)}"><button class="btn secondary">取り下げる</button></form>')
             elif typ=='address':
                 actions=f'<a class="btn primary" href="/apply/address/{rid}/edit">編集する</a>'
             elif typ=='name':
