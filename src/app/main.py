@@ -15,6 +15,7 @@ from app.routers import leave_submit
 from app.routers import leave_views
 from app.routers import leave_withdraw
 from app.routers import address_submit
+from app.routers import address_edit
 from app.services.auth import get_access_token
 
 
@@ -81,7 +82,8 @@ app.include_router(leave_views.router)
 app.include_router(leave_withdraw.router)
 # 住所変更申請_登録画面
 app.include_router(address_submit.router)
-
+# 住所変更申請_編集機能
+app.include_router(address_edit.router)
 
 # =====================================
 # Render スリープ防止用API
