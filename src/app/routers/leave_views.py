@@ -1,6 +1,7 @@
 """Unified applicant request list: leave, address, name and commute."""
 import os
 import secrets
+import json
 from datetime import datetime, date
 from calendar import monthrange
 from html import escape
@@ -27,23 +28,50 @@ def select_field(name,label,choices,value,attr=''):
     opts=''.join(f'<option value="{h(k)}" {"selected" if k==value else ""}>{h(v)}</option>' for k,v in choices.items())
     return f'<label {attr}>{h(label)}<select name="{h(name)}">{opts}</select></label>'
 
+def commute_route_html(raw):
+    # Render JSONB segments as cards.
+    if isinstance(raw, str):
+        try: raw=json.loads(raw)
+        except (ValueError, TypeError): raw=[]
+    if not isinstance(raw,list): return '<p class="route-empty">経路情報がありません。</p>'
+    cards=[]
+    for idx,segment in enumerate(raw):
+        if not isinstance(segment,dict): continue
+        line=str(segment.get('line') or '').strip()
+        start=str(segment.get('from') or '').strip()
+        end=str(segment.get('to') or '').strip()
+        amt=segment.get('amount')
+        try:
+            from decimal import Decimal
+            num=Decimal(str(amt or '0'))
+            amount=f'{num:,.0f}円' if num==num.to_integral_value() else f'{num:,.2f}円'
+            has_amount=num!=0
+        except Exception:
+            amount=h(amt);has_amount=bool(amt)
+        if not (line or start or end or has_amount): continue
+        label=str(segment.get('kind') or f'交通機関{idx+1}')
+        route=f'{h(start or "出発地未入力")} <span class="route-arrow">→</span> {h(end or "到着地未入力")}'
+        cards.append(f'''<div class="route-segment"><div class="route-segment-top"><span class="route-tag">{h(label)}</span><strong class="route-amount">{amount}</strong></div>
+            <div class="route-line">{h(line or '交通機関未入力')}</div><div class="route-stations">{route}</div></div>''')
+    return '<div class="route-segments">'+''.join(cards)+'</div>' if cards else '<p class="route-empty">経路情報がありません。</p>'
+
 def fetch(uid,status,period,kind,leave_type,page):
     since=None if period=='all' else months_ago(datetime.now(ZoneInfo('Asia/Tokyo')).date(),3 if period=='3m' else 12)
     sqls=[]; params=[]
     defs={
-      'leave':('leave_requests', 'r.leave_date', 'r.leave_type', 'r.leave_days', 'r.reason'),
-      'address':('address_requests','r.change_date','r.address_type','NULL::numeric','r.new_address'),
-      'name':('name_change_requests','r.change_date','NULL::text','NULL::numeric',"concat_ws(' → ', r.old_name, r.new_name) || CASE WHEN r.reason IS NOT NULL AND r.reason <> '' THEN ' / ' || r.reason ELSE '' END"),
-      'commute':('commute_requests','r.change_date','NULL::text','NULL::numeric',"r.residence || ' / ' || r.reason || ' / 合計 ' || r.total_amount::text || '円'")
+      'leave':('leave_requests', 'r.leave_date', 'r.leave_type', 'r.leave_days', 'r.reason','NULL::jsonb'),
+      'address':('address_requests','r.change_date','r.address_type','NULL::numeric','r.new_address','NULL::jsonb'),
+      'name':('name_change_requests','r.change_date','NULL::text','NULL::numeric',"concat_ws(' → ', r.old_name, r.new_name) || CASE WHEN r.reason IS NOT NULL AND r.reason <> '' THEN ' / ' || r.reason ELSE '' END","NULL::jsonb"),
+      'commute':('commute_requests','r.change_date','NULL::text','NULL::numeric',"r.residence || ' / ' || r.reason || ' / 合計 ' || r.total_amount::text || '円'",'r.segments')
     }
-    for typ,(table,target,subtype,days,details) in defs.items():
+    for typ,(table,target,subtype,days,details,segments) in defs.items():
         if kind not in ('all',typ): continue
         where=['r.applicant_user_id=%s']; args=[uid]
         if status!='all': where.append('r.status=%s');args.append(status)
         if since: where.append('r.applied_at >= %s');args.append(since)
         if typ=='leave' and kind=='leave' and leave_type!='all': where.append('r.leave_type=%s');args.append(leave_type)
         sqls.append(f'''SELECT '{typ}'::text kind,r.request_id,r.applied_at,r.approval_deadline,r.status,r.decision_comment,
-          a.display_name approver_name,{target} target_date,{subtype} subtype,{days} leave_days,{details} details
+          a.display_name approver_name,{target} target_date,{subtype} subtype,{days} leave_days,{details} details,{segments} segments
           FROM {table} r LEFT JOIN workflow_approvers a ON a.user_id=r.approver_user_id
           WHERE {' AND '.join(where)}''')
         params.extend(args)
@@ -87,7 +115,9 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         elif typ=='name':
             fields=f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd>'
         else:
-            fields=f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd><dt>通勤経路・定期代</dt><dd>{h(r["details"])}</dd>'
+            fields=(f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd>'
+                    f'<dt>通勤経路</dt><dd>{commute_route_html(r["segments"])}</dd>'
+                    f'<dt>申請内容</dt><dd>{h(r["details"])}</dd>')
         actions=''
         if pending:
             if typ=='leave':
@@ -111,7 +141,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
     if page>1:pager+=f'<a class="btn secondary" href="{h(link(page-1))}">前へ</a>'
     if page<pages:pager+=f'<a class="btn secondary" href="{h(link(page+1))}">次へ</a>'
     html=f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>自分の申請一覧</title><link rel="stylesheet" href="/static/style.css"><style>
-    .filters{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}}.filters label{{font-weight:700;display:block}}.filters select{{display:block;width:100%;margin-top:7px;padding:11px;border:1px solid #aab9c9;border-radius:9px;background:#fff}}.request-list{{display:grid;gap:14px;margin-top:18px}}.request-card{{padding:17px;background:#fff;border:1px solid #dbe5f1;border-radius:14px;overflow-wrap:anywhere}}.request-head{{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}.badge{{background:#e8f2ff;color:#174c83;padding:5px 12px;border-radius:20px}}.request-card dl{{display:grid;grid-template-columns:110px minmax(0,1fr);gap:9px;margin:16px 0}}.request-card dt{{color:#64748b}}.request-card dd{{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}}.request-card .actions{{display:flex;gap:10px;flex-wrap:wrap;align-items:center}}.empty{{padding:25px;text-align:center;background:#fff;border-radius:12px}}@media(max-width:480px){{.request-card dl{{grid-template-columns:1fr;gap:4px}}.request-card dd{{margin-bottom:8px}}}}</style></head>
+    .filters{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}}.filters label{{font-weight:700;display:block}}.filters select{{display:block;width:100%;margin-top:7px;padding:11px;border:1px solid #aab9c9;border-radius:9px;background:#fff}}.request-list{{display:grid;gap:14px;margin-top:18px}}.request-card{{padding:17px;background:#fff;border:1px solid #dbe5f1;border-radius:14px;overflow-wrap:anywhere}}.request-head{{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}.badge{{background:#e8f2ff;color:#174c83;padding:5px 12px;border-radius:20px}}.request-card dl{{display:grid;grid-template-columns:110px minmax(0,1fr);gap:9px;margin:16px 0}}.request-card dt{{color:#64748b}}.request-card dd{{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}}.request-card .actions{{display:flex;gap:10px;flex-wrap:wrap;align-items:center}}.route-segments{{display:grid;gap:10px;margin:3px 0}}.route-segment{{background:#f6f9fe;border:1px solid #dbe7f6;border-radius:11px;padding:12px 14px}}.route-segment-top{{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}}.route-tag{{display:inline-block;background:#e4effe;color:#17518b;border-radius:16px;padding:4px 10px;font-size:.85rem;font-weight:700}}.route-amount{{color:#164c80;font-size:1.05rem}}.route-line{{font-weight:700;margin-top:9px}}.route-stations{{margin-top:5px;line-height:1.5}}.route-arrow{{color:#2474b7;font-weight:800;padding:0 6px}}.route-empty{{color:#697586;margin:5px 0}}.empty{{padding:25px;text-align:center;background:#fff;border-radius:12px}}@media(max-width:480px){{.request-card dl{{grid-template-columns:1fr;gap:4px}}.request-card dd{{margin-bottom:8px}}}}</style></head>
     <body><main class="page"><header class="header"><h1>自分の申請一覧</h1></header><section class="card"><form action="/apply/my" method="get"><div class="filters">{filters}</div><div class="actions"><button class="btn primary">検索</button><a class="btn secondary" href="/apply/my">条件をリセット</a></div></form></section>
     <div class="request-list">{''.join(cards) or '<p class="empty">条件に一致する申請はありません。</p>'}</div><nav>{pager}</nav><div class="actions"><a class="btn primary" href="/apply/leave">新しく休暇申請する</a><a class="btn secondary" href="/apply">申請メニューへ戻る</a></div></main>
     <script>(function(){{const kind=document.querySelector('select[name="kind"]');const leave=document.querySelector('select[name="leave_type"]');const box=document.getElementById('leave-type-field');function update(){{const show=kind.value==='leave';box.hidden=!show;box.style.display=show?'':'none';leave.disabled=!show;if(!show)leave.value='all';}}kind.addEventListener('change',update);update();}})();</script></body></html>'''
