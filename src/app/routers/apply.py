@@ -85,6 +85,13 @@ async def apply_leave(request: Request):
                         <label class="choice"><input type="radio" name="leave_unit" value="half">半休</label>
                     </div>
                 </div>
+                <div class="field" id="half_period_field" hidden style="display:none" role="group" aria-label="半休区分">
+                    <span>半休区分</span>
+                    <div class="choices">
+                        <label class="choice"><input type="radio" name="half_period" value="morning" checked>午前半休</label>
+                        <label class="choice"><input type="radio" name="half_period" value="afternoon">午後半休</label>
+                    </div>
+                </div>
                 <div class="field" id="leave_days_field">
                     <label for="leave_days">休暇日数</label>
                     <input type="number" id="leave_days" name="leave_days" value="1" min="0.5" max="365" step="0.5" required>
@@ -145,6 +152,7 @@ async def apply_leave(request: Request):
 </script>
 <script>
 (function () {
+  const halfPeriodField = document.getElementById('half_period_field');
   const daysField = document.getElementById('leave_days_field');
   const daysInput = document.getElementById('leave_days');
   const units = document.querySelectorAll('input[name="leave_unit"]');
@@ -156,9 +164,13 @@ async def apply_leave(request: Request):
       daysInput.value = '0.5';
       daysField.hidden = true;
       daysField.style.display = 'none';
+      halfPeriodField.hidden = false;
+      halfPeriodField.style.display = '';
     } else {
       daysField.hidden = false;
       daysField.style.display = '';
+      halfPeriodField.hidden = true;
+      halfPeriodField.style.display = 'none';
       daysInput.value = fullDays;
     }
   }
@@ -168,6 +180,11 @@ async def apply_leave(request: Request):
   form.addEventListener('submit', function () {
     if (document.querySelector('input[name="leave_unit"]:checked')?.value === 'half') {
       daysInput.value = '0.5';
+      const period = document.querySelector('input[name="half_period"]:checked')?.value;
+      const prefix = period === 'afternoon' ? '午後半休' : '午前半休';
+      const reason = document.getElementById('reason');
+      const cleaned = reason.value.replace(/^(午前半休|午後半休)\r?\n/, '');
+      reason.value = prefix + '\n' + cleaned;
     }
   });
 })();
