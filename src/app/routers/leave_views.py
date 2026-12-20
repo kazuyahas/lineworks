@@ -106,7 +106,10 @@ def my_requests(request: Request, status: str = Query('PENDING'), period: str = 
                        f'<input type="hidden" name="csrf_token" value="{h(token)}">'
                        '<button type="submit" class="btn secondary">取り下げる</button></form>')
         elif r['status'] == 'PENDING' and not is_leave:
-            actions = '<span class="note">住所変更申請の編集・取り下げは未実装です。</span>'
+            actions = (f'<a class="btn primary" href="/apply/address/{r["request_id"]}/edit">編集する</a>'
+                       f'<form method="post" action="/apply/address/{r["request_id"]}/withdraw" onsubmit="return confirm(\'この申請を取り下げますか？\');">'
+                       f'<input type="hidden" name="csrf_token" value="{h(token)}">'
+                       '<button type="submit" class="btn secondary">取り下げる</button></form>')
         comment = f'<dt>承認者コメント</dt><dd>{h(r["decision_comment"])}</dd>' if r['decision_comment'] else ''
         cards.append(f'''<article class="request-card">
           <div class="request-head"><strong>{h(KIND[r['kind']])}　申請番号：{h(r['request_id'])}</strong>
@@ -144,7 +147,7 @@ def my_requests(request: Request, status: str = Query('PENDING'), period: str = 
       <a class="btn secondary" href="/apply/my">条件をリセット</a></div></form></section>
       <div class="request-list">{''.join(cards) or '<p class="empty">条件に一致する申請はありません。</p>'}</div><nav>{pager}</nav>
       <div class="actions"><a class="btn primary" href="/apply/leave">新しく休暇申請する</a>
-      <a class="btn secondary" href="/apply/address">新しく住所変更申請する</a>
+      
       <a class="btn secondary" href="/apply">申請メニューへ戻る</a></div></main>
       <script>
       (function(){{
