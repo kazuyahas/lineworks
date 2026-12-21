@@ -13,8 +13,18 @@ router = APIRouter()
 
 # /apply
 @router.get("/apply", response_class=HTMLResponse)
-async def apply_top():
-    return """
+async def apply_top(request: Request):
+    user_id = str(request.session.get("user_id") or "")
+    if not user_id:
+        return RedirectResponse("/auth/login", status_code=303)
+    hr_ids = {uid.strip() for uid in os.getenv("HR_USER_IDS", "").split(",") if uid.strip()}
+    hr_menu = (
+        '<a class="menu-link" href="/apply/hr/approved">'
+        '<span>総務部 承認済み申請一覧</span>'
+        '<span class="arrow" aria-hidden="true">›</span></a>'
+        if user_id in hr_ids else ""
+    )
+    html = """
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>申請メニュー</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION MENU</div><h1>申請メニュー</h1><p class="sub">申請する項目を選択してください。</p></header><section class="card"><nav class="menu" aria-label="申請メニュー"><a class="menu-link" href="/apply/leave"><span>休暇申請</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/address"><span>住所変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/name-change"><span>氏名変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
@@ -23,10 +33,11 @@ async def apply_top():
 <a class="menu-link" href="/apply/late"><span>遅刻早退届</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/holidaywork"><span>休日出勤申請</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/my"><span>自分の申請一覧</span><span class="arrow" aria-hidden="true">›</span></a>
-<a class="menu-link" href="/apply/approvals"><span>承認待ち一覧</span><span class="arrow" aria-hidden="true">›</span></a></nav><div class="actions"><button class="btn secondary" type="button" onclick="window.close()">閉じる</button></div></section></main></body></html>
+<a class="menu-link" href="/apply/approvals"><span>承認待ち一覧</span><span class="arrow" aria-hidden="true">›</span></a>__HR_MENU__</nav><div class="actions"><button class="btn secondary" type="button" onclick="window.close()">閉じる</button></div></section></main></body></html>
     """
 
 
+    return HTMLResponse(html.replace("__HR_MENU__", hr_menu), headers={"Cache-Control": "no-store"})
 # /apply/leave
 @router.get("/apply/leave", response_class=HTMLResponse)
 async def apply_leave(request: Request):
