@@ -38,21 +38,23 @@ async def startup_event():
 
 # 既存のルーターに含まれる旧GET画面だけを登録対象から外す。
 # 元ファイルの編集・登録・削除などのPOST処理は残す。
-EXCLUDED_GET_PATHS = {
-    apply.router: {'/apply', '/apply/leave', '/apply/holidaywork'},
-    approver_maintenance.router: {'/apply/admin/approvers'},
-}
+EXCLUDED_GET_PATHS = (
+    (apply.router, frozenset({'/apply', '/apply/leave', '/apply/holidaywork'})),
+    (approver_maintenance.router, frozenset({'/apply/admin/approvers'})),
+)
 
 def include_without_old_pages(router):
-    excluded = EXCLUDED_GET_PATHS.get(router, set())
+    # APIRouter はハッシュ不可なので辞書キーにしない。参照同一性で判定する。
+    excluded = next((paths for candidate, paths in EXCLUDED_GET_PATHS
+                     if candidate is router), frozenset())
     if not excluded:
         app.include_router(router)
         return
-    # FastAPIのAPIRouterの登録済みルートを直接変更せず、対象ルートだけを転記する。
     from fastapi import APIRouter
     clean = APIRouter()
     for route in router.routes:
-        if isinstance(route, APIRoute) and route.path in excluded and route.methods == {'GET'}:
+        if (isinstance(route, APIRoute) and route.path in excluded
+                and route.methods == {'GET'}):
             continue
         clean.routes.append(route)
     app.include_router(clean)
