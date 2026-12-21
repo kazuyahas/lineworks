@@ -1,5 +1,6 @@
 """休暇申請登録。管理者のみ本人を承認者として指定可能。"""
 import os
+import logging
 import secrets
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -11,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from app.routers.self_approval_policy import validate_self_approver
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 LEAVE_TYPES = {'paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 
 def require_user(request):
@@ -53,6 +55,7 @@ def submit_leave(request:Request,csrf_token:str=Form(...),approver_id:str=Form(.
             conn.execute('''INSERT INTO leave_notifications
               (request_id,recipient_user_id,event_type) VALUES (%s,%s,'APPLIED')''',(request_id,approver_id))
     except psycopg.Error as exc:
+        logger.exception('休暇申請DB登録失敗: SQLSTATE=%s', getattr(exc, 'sqlstate', None))
         raise HTTPException(503,'データベースへの登録に失敗しました') from exc
     return RedirectResponse(f'/apply/leave/complete/{request_id}',status_code=303)
 
