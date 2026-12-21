@@ -12,6 +12,8 @@ from app.routers import commute_workflow
 from app.routers import bank_submit,bank_edit,bank_withdraw,bank_lookup
 from app.routers import late_early_workflow,holidaywork_workflow,hr_approved
 from app.routers import approver_maintenance,apply_menu_admin,default_approvers,default_admin_page
+# 既存の承認済み申請一覧・詳細の権限をworkflow_adminsに統一
+from app.routers import hr_admin_access
 from app.default_script_middleware import DefaultApproverScriptMiddleware
 from app.services.auth import get_access_token
 app=FastAPI()
@@ -23,12 +25,12 @@ async def startup_event(): app.state.access_token=get_access_token()
 # 管理・認証・共通API
 for router in (admin_menu.router,admin_users.router,approvers_api.router,oauth_login.router,default_approvers.router):
     app.include_router(router)
-# 先に新画面を登録し、既存ルーターの同一GETパスより優先
+# 申請メニューと承認者整備の新画面を既存の同一URLより先に登録
 app.include_router(default_admin_page.router)
 app.include_router(approver_maintenance.router)
 app.include_router(apply_menu_admin.router)
 app.include_router(holidaywork_workflow.router)
-# 申請メニュー・一覧・各種ワークフロー
+# 既存申請機能
 for router in (apply.router,application_list.router,application_approvals.router,
     leave_submit.router,leave_edit.router,leave_withdraw.router,
     address_submit.router,address_edit.router,address_withdraw.router,
