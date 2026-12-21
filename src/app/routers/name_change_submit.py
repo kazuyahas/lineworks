@@ -9,6 +9,7 @@ from datetime import datetime
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, Form, HTTPException
+from app.routers.self_approval_policy import validate_self_approver
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter()
@@ -46,7 +47,7 @@ def name_form(request:Request):
             current=conn.execute('SELECT display_name FROM workflow_users WHERE user_id=%s',(user,)).fetchone()
     except psycopg.Error as exc:
         raise HTTPException(503,'申請画面の情報取得に失敗しました') from exc
-    opts=''.join(f'<option value="{h(a["user_id"])}">{h(a["display_name"])}</option>' for a in approvers if a['user_id']!=user)
+    opts=''.join(f'<option value="{h(a["user_id"])}">{h(a["display_name"])}</option>' for a in approvers)
     today=datetime.now(ZoneInfo('Asia/Tokyo')).date()
     html=f'''<!doctype html><html lang="ja"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>氏名変更申請</title>
@@ -82,10 +83,9 @@ def submit(request:Request, csrf_token:str=Form(...), approver_id:str=Form(...),
     old_name=old_name.strip();new_name=new_name.strip();reason=reason.strip()
     if not old_name or not new_name or len(old_name)>200 or len(new_name)>200 or len(reason)>2000:
         raise HTTPException(422,'氏名・理由の入力内容を確認してください')
-    if approver_id==user:
-        raise HTTPException(422,'自分自身を承認者に指定できません')
     try:
         with connect() as conn:
+            validate_self_approver(conn,user,approver_id)
             if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(approver_id,)).fetchone():
                 raise HTTPException(422,'承認者が見つかりません')
             row=conn.execute('''INSERT INTO name_change_requests
