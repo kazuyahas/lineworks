@@ -30,7 +30,7 @@ async def apply_top(request: Request):
 <a class="menu-link" href="/apply/name-change"><span>氏名変更申請</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/commute"><span>通勤定期代変更届</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/bank"><span>給与・賞与振込口座届</span><span class="arrow" aria-hidden="true">›</span></a>
-<a class="menu-link" href="/apply/late"><span>遅刻早退届</span><span class="arrow" aria-hidden="true">›</span></a>
+<a class="menu-link" href="/apply/late-early/new"><span>遅刻・早退届</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/holidaywork"><span>休日出勤申請</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/my"><span>自分の申請一覧</span><span class="arrow" aria-hidden="true">›</span></a>
 <a class="menu-link" href="/apply/approvals"><span>承認待ち一覧</span><span class="arrow" aria-hidden="true">›</span></a>__HR_MENU__</nav><div class="actions"><button class="btn secondary" type="button" onclick="window.close()">閉じる</button></div></section></main></body></html>
@@ -531,42 +531,12 @@ async def apply_bank(request: Request):
         return RedirectResponse("/auth/login", status_code=303)
     return RedirectResponse("/apply/bank/new", status_code=303)
 
-# /apply/late
-@router.get("/apply/late", response_class=HTMLResponse)
-async def apply_late():
-    return """
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>遅刻早退届</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>遅刻早退届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/late/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
-<input name="apply_date" type="hidden" value="{NOW}"/>
-<label>承認期限：</label>
-<input name="approval_deadline" type="date"/></div>
-<div class="field"><label class="radio-title">内容：</label>
-<div class="radio-vertical">
-<label><input name="type" type="radio" value="late"/> 遅刻</label>
-<label><input name="type" type="radio" value="early"/> 早退</label>
-</div>
-<label>日時：</label>
-<input name="datetime" type="datetime-local"/></div>
-<div class="field"><label>理由：</label>
-<textarea name="reason" rows="4"></textarea></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
-(function () {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const pad = n => String(n).padStart(2, '0');
-  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
-  deadline.setDate(Math.min(today.getDate(), lastDay));
-  const todayStr = fmt(today);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
-})();
-</script>
-</body></html>
-"""
-
+# 旧URLをブックマークしている場合も新しい申請画面へ転送
+@router.get("/apply/late")
+async def apply_late(request: Request):
+    if not request.session.get("user_id"):
+        return RedirectResponse("/auth/login", status_code=303)
+    return RedirectResponse("/apply/late-early/new", status_code=303)
 
 # /apply/holidaywork
 @router.get("/apply/holidaywork", response_class=HTMLResponse)
