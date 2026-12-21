@@ -40,7 +40,7 @@ def token(request):
 
 def html(title,body):
     return HTMLResponse(f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title><link rel="stylesheet" href="/static/style.css"><style>
-    .bank-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}.bank-grid label,.bank-full{{display:block;font-weight:700;margin:10px 0}}.bank-grid input,.bank-grid select,.bank-full input,.bank-full select,.bank-full textarea{{display:block;box-sizing:border-box;width:100%;padding:11px;border:1px solid #aab9c9;border-radius:8px;margin-top:6px;font-size:1rem}}.note{{color:#536578}}@media(max-width:600px){{.bank-grid{{grid-template-columns:1fr}}}}</style></head><body><main class="page"><header class="header"><h1>{h(title)}</h1></header><section class="card">{body}</section><script src="/static/bank_lookup_ui.js" defer></script></main></body></html>''',headers={'Cache-Control':'no-store','Pragma':'no-cache'})
+    .bank-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}.bank-grid label,.bank-full{{display:block;font-weight:700;margin:10px 0}}.bank-grid input,.bank-grid select,.bank-full input,.bank-full select,.bank-full textarea{{display:block;box-sizing:border-box;width:100%;padding:11px;border:1px solid #aab9c9;border-radius:8px;margin-top:6px;font-size:1rem}}.note{{color:#536578}}@media(max-width:600px){{.bank-grid{{grid-template-columns:1fr}}}}</style></head><body><main class="page"><header class="header"><h1>{h(title)}</h1></header><section class="card">{body}</section><script src="/static/bank_lookup_ui.js?v=2" defer></script></main></body></html>''',headers={'Cache-Control':'no-store','Pragma':'no-cache'})
 
 @router.get('/apply/bank/new',response_class=HTMLResponse)
 def bank_new(request:Request):
@@ -61,11 +61,11 @@ def bank_new(request:Request):
     <div class="bank-grid"><label>承認期限<input type="date" name="approval_deadline" required value="{deadline}"></label><label>変更適用日<input type="date" name="effective_date" required value="{today}"></label></div>
     <label class="bank-full">変更理由<select name="change_reason" required><option value="new">新規登録</option><option value="change">口座変更</option><option value="other">その他</option></select></label>
     <label class="bank-full">振込対象<select name="transfer_target" required><option value="both">給与・賞与の両方</option><option value="salary">給与のみ</option><option value="bonus">賞与のみ</option></select></label>
-    <h2>振込先口座</h2><div class="bank-grid">
-    <label>金融機関名<input name="bank_name" required maxlength="100" autocomplete="off"></label>
+    <h2>振込先口座</h2><p class="note"><a href="https://zengin.ajtw.net/" target="_blank" rel="noopener noreferrer">銀行名・支店名からコードを調べる（外部サイト）</a></p><div class="bank-grid">
     <label>金融機関コード（4桁）<input name="bank_code" required inputmode="numeric" pattern="[0-9]{{4}}" maxlength="4" autocomplete="off"></label>
-    <label>支店名<input name="branch_name" required maxlength="100" autocomplete="off"></label>
+    <label>金融機関名<input name="bank_name" required maxlength="100" autocomplete="off"></label>
     <label>支店コード（3桁）<input name="branch_code" required inputmode="numeric" pattern="[0-9]{{3}}" maxlength="3" autocomplete="off"></label>
+    <label>支店名<input name="branch_name" required maxlength="100" autocomplete="off"></label>
     <label>預金種目<select name="account_type" required><option value="ordinary">普通</option><option value="current">当座</option></select></label>
     <label>口座番号（7桁）<input name="account_number" required inputmode="numeric" pattern="[0-9]{{7}}" maxlength="7" autocomplete="off"></label>
     </div><label class="bank-full">口座名義（カナ）<input name="account_holder_kana" required maxlength="100" autocomplete="off" placeholder="ヤマダ タロウ"></label>

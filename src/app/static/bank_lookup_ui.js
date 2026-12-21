@@ -1,39 +1,63 @@
-(function(){
-  const form=document.querySelector('form[action^="/apply/bank/"]');
-  if(!form)return;
-  const field=n=>form.querySelector('[name="'+n+'"]');
-  const bank=field('bank_code'),branch=field('branch_code'),bankName=field('bank_name'),branchName=field('branch_name');
-  if(!bank||!branch||!bankName||!branchName)return;
-  const message=document.createElement('p');message.className='note';message.setAttribute('role','status');
-  branch.closest('label').insertAdjacentElement('afterend',message);
-  let serial=0;
-  async function query(url){
-    const response=await fetch(url,{credentials:'same-origin',headers:{'Accept':'application/json'}});
-    const data=await response.json();
-    if(!response.ok)throw Error(data.detail||'検索に失敗しました');
-    return data.name;
+(() => {
+  'use strict';
+  const get = name => document.querySelector(`input[name="${name}"]`);
+  const bankCode = get('bank_code'), branchCode = get('branch_code');
+  const bankName = get('bank_name'), branchName = get('branch_name');
+  if (![bankCode, branchCode, bankName, branchName].every(Boolean)) return;
+  const validBank = () => /^\d{4}$/.test(bankCode.value.trim());
+  const validBranch = () => /^\d{3}$/.test(branchCode.value.trim());
+  const status = document.createElement('p');
+  status.className = 'note';
+  status.setAttribute('aria-live', 'polite');
+  branchName.closest('label').insertAdjacentElement('afterend', status);
+  function sync() {
+    const bankOK = validBank(), branchOK = validBranch();
+    bankName.disabled = !bankOK;
+    branchName.disabled = !(bankOK && branchOK);
+    bankName.placeholder = bankOK ? '自動検索、または手入力' : '銀行コード4桁を先に入力';
+    branchName.placeholder = bankOK && branchOK ? '自動検索、または手入力' : '銀行・支店コードを先に入力';
+    if (!bankOK) {
+      bankName.value = '';
+      branchName.value = '';
+    } else if (!branchOK) {
+      branchName.value = '';
+    }
   }
-  async function refresh(){
-    const n=++serial,b=bank.value.trim(),c=branch.value.trim();
-    message.textContent='';
-    if(!/^\d{4}$/.test(b))return;
-    message.textContent='銀行名を検索中…';
-    try{
-      const name=await query('/api/bank-lookup/banks/'+b);
-      if(n!==serial)return;
-      bankName.value=name;message.textContent='銀行名を自動設定しました。';
-      if(!/^\d{3}$/.test(c))return;
-      message.textContent='支店名を検索中…';
-      const branchResult=await query('/api/bank-lookup/banks/'+b+'/branches/'+c);
-      if(n!==serial)return;
-      branchName.value=branchResult;message.textContent='銀行名・支店名を自動設定しました。';
-    }catch(e){if(n===serial)message.textContent=(e.message||'検索できません')+'。名称は手入力できます。';}
+  async function lookup(type) {
+    sync();
+    if (!validBank() || (type === 'branch' && !validBranch())) return;
+    const bc = bankCode.value.trim(), sc = branchCode.value.trim();
+    const path = type === 'bank'
+      ? `/api/bank-lookup/banks/${bc}`
+      : `/api/bank-lookup/banks/${bc}/branches/${sc}`;
+    const target = type === 'bank' ? bankName : branchName;
+    try {
+      status.textContent = '金融機関情報を検索中…';
+      const response = await fetch(path, {credentials: 'same-origin', cache: 'no-store'});
+      if (!response.ok) throw new Error('検索に失敗しました');
+      const data = await response.json();
+      if ((bc !== bankCode.value.trim()) || (type === 'branch' && sc !== branchCode.value.trim())) return;
+      if (typeof data.name !== 'string' || !data.name.trim()) throw new Error('名称を取得できません');
+      target.value = data.name.trim();
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = `${type === 'bank' ? '銀行名' : '支店名'}を自動取得できません。コードを確認し、必要なら手入力してください。`;
+    }
   }
-  for(const input of [bank,branch]){
-    input.addEventListener('input',()=>{serial++;message.textContent='';});
-    input.addEventListener('change',refresh);
-    input.addEventListener('blur',refresh);
-  }
-  const button=document.createElement('button');button.type='button';button.className='btn secondary';button.textContent='銀行・支店名を検索';button.addEventListener('click',refresh);
-  branch.closest('label').insertAdjacentElement('afterend',button);
+  let bankTimer, branchTimer;
+  bankCode.addEventListener('input', () => {
+    clearTimeout(bankTimer); clearTimeout(branchTimer);
+    bankName.value = ''; branchName.value = '';
+    sync();
+    if (validBank()) bankTimer = setTimeout(() => lookup('bank'), 450);
+  });
+  branchCode.addEventListener('input', () => {
+    clearTimeout(branchTimer);
+    branchName.value = '';
+    sync();
+    if (validBank() && validBranch()) branchTimer = setTimeout(() => lookup('branch'), 450);
+  });
+  bankCode.addEventListener('change', () => { if (validBank() && !bankName.value) lookup('bank'); });
+  branchCode.addEventListener('change', () => { if (validBank() && validBranch() && !branchName.value) lookup('branch'); });
+  sync();
 })();

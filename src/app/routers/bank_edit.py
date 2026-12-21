@@ -50,11 +50,11 @@ def edit_form(request:Request,request_id:int):
     <div class="bank-grid">{input_('approval_deadline','承認期限',deadline,'type="date" required')}{input_('effective_date','変更適用日',effective,'type="date" required')}</div>
     <label class="bank-full">変更理由{select('change_reason',common.REASONS,why)}</label>
     <label class="bank-full">振込対象{select('transfer_target',common.TARGETS,target)}</label>
-    <h2>口座情報</h2><div class="bank-grid">
-    {input_('bank_name','金融機関名',data.get('bank_name',''),'required maxlength="100"')}
+    <h2>口座情報</h2><p class="note"><a href="https://zengin.ajtw.net/" target="_blank" rel="noopener noreferrer">銀行名・支店名からコードを調べる（外部サイト）</a></p><div class="bank-grid">
     {input_('bank_code','金融機関コード（4桁）',data.get('bank_code',''),'required pattern="[0-9]{4}" maxlength="4"')}
-    {input_('branch_name','支店名',data.get('branch_name',''),'required maxlength="100"')}
+    {input_('bank_name','金融機関名',data.get('bank_name',''),'required maxlength="100"')}
     {input_('branch_code','支店コード（3桁）',data.get('branch_code',''),'required pattern="[0-9]{3}" maxlength="3"')}
+    {input_('branch_name','支店名',data.get('branch_name',''),'required maxlength="100"')}
     <label>預金種目{select('account_type',{'ordinary':'普通','current':'当座'},data.get('account_type'))}</label>
     <label>口座番号（現在：***{common.h(last4)}）<input name="account_number" value="" placeholder="変更時のみ7桁を入力" pattern="[0-9]{7}" maxlength="7" inputmode="numeric" autocomplete="off"></label>
     </div>{input_('account_holder_kana','口座名義（カナ）',data.get('account_holder_kana',''),'required maxlength="100"')}
