@@ -39,7 +39,7 @@ def submit_leave(
     # CSRFトークンを一度だけ使用する。失敗時は画面を再表示して再申請。
     request.session.pop('leave_csrf', None)
 
-    if not approver_id or len(approver_id) > 255 or approver_id == user_id:
+    if not approver_id or len(approver_id) > 255:
         raise HTTPException(422, '承認者の指定が不正です')
     if leave_type not in LEAVE_TYPES:
         raise HTTPException(422, '休暇種類が不正です')
