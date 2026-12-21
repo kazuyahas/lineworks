@@ -19,6 +19,7 @@ from app.routers import name_change_submit,name_edit, name_withdraw
 from app.routers import commute_workflow
 from app.routers import bank_submit,bank_edit, bank_withdraw
 from app.routers import bank_lookup
+from app.routers import late_early_workflow
 from app.routers import hr_approved
 from app.services.auth import get_access_token
 
@@ -94,10 +95,14 @@ app.include_router(commute_workflow.router)
 app.include_router(bank_submit.router)
 app.include_router(bank_edit.router)
 app.include_router(bank_withdraw.router)
+
+#遅刻・早退申請
+app.include_router(late_early_workflow.router)
 #口座登録
 app.include_router(bank_lookup.router)
 #総務部用承認済み一覧詳細取得
 app.include_router(hr_approved.router)
+
 # =====================================
 # Render スリープ防止用API
 # =====================================
