@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter()
 STATUS = {'PENDING':'申請中','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ'}
-KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届'}
+KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届','holidaywork':'休日出勤申請'}
 LEAVE = {'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD = {'3m':'直近3か月','1y':'1年以内','all':'全期間'}
 PAGE_SIZE = 20
@@ -64,7 +64,8 @@ def fetch(uid,status,period,kind,leave_type,page):
       'name':('name_change_requests','r.change_date','NULL::text','NULL::numeric',"concat_ws(' → ', r.old_name, r.new_name) || CASE WHEN r.reason IS NOT NULL AND r.reason <> '' THEN ' / ' || r.reason ELSE '' END","NULL::jsonb"),
       'commute':('commute_requests','r.change_date','NULL::text','NULL::numeric',"r.residence || ' / ' || r.reason || ' / 合計 ' || r.total_amount::text || '円'",'r.segments'),
       'bank':('bank_requests','r.effective_date','r.transfer_target','NULL::numeric',"CASE r.change_reason WHEN 'new' THEN '新規登録' WHEN 'change' THEN '口座変更' ELSE 'その他' END || ' / 口座番号：***' || r.account_last4",'NULL::jsonb'),
-    'late_early':('late_early_requests','r.target_date','r.request_type','NULL::numeric',"CONCAT(CASE r.request_type WHEN 'late' THEN '遅刻' ELSE '早退' END, ' / 所定：',to_char(r.scheduled_time,'HH24:MI'),' / 実際：',to_char(r.actual_time,'HH24:MI'),' / ',COALESCE(r.reason,''))",'NULL::jsonb')
+    'late_early':('late_early_requests','r.target_date','r.request_type','NULL::numeric',"CONCAT(CASE r.request_type WHEN 'late' THEN '遅刻' ELSE '早退' END, ' / 所定：',to_char(r.scheduled_time,'HH24:MI'),' / 実際：',to_char(r.actual_time,'HH24:MI'),' / ',COALESCE(r.reason,''))",'NULL::jsonb'),
+      'holidaywork':('holidaywork_requests','r.holiday_work_date','NULL::text','NULL::numeric',"CONCAT('勤務：',to_char(r.start_time,'HH24:MI'),'～',to_char(r.end_time,'HH24:MI'),' / 休憩：',r.break_minutes,'分 / 振替休日：',COALESCE(r.substitute_holiday::text,'なし'),' / 業務：',COALESCE(r.holiday_work_detail,''),' / 理由：',COALESCE(r.holiday_work_reason,''))",'NULL::jsonb'),
     }
     for typ,(table,target,subtype,days,details,segments) in defs.items():
         if kind not in ('all',typ): continue
@@ -132,6 +133,9 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
     bank_csrf=request.session.get('bank_csrf')
     if not bank_csrf:
         bank_csrf=secrets.token_urlsafe(32);request.session['bank_csrf']=bank_csrf
+    holiday_csrf=request.session.get('holidaywork_csrf')
+    if not holiday_csrf:
+        holiday_csrf=secrets.token_urlsafe(32);request.session['holidaywork_csrf']=holiday_csrf
     rows,total=fetch(str(uid),status,period,kind,lt,page)
     filters=(select_field('status','ステータス',{'all':'すべて',**STATUS},status)+
              select_field('period','期間（申請日時基準）',PERIOD,period)+
@@ -152,6 +156,8 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
             fields=f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='late_early':
             fields=f'<dt>対象日</dt><dd>{h(r["target_date"])}</dd><dt>届出内容</dt><dd>{h(r["details"])}</dd>'
+        elif typ=='holidaywork':
+            fields=f'<dt>休日出勤日</dt><dd>{h(r["target_date"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='bank':
             bank_name,branch_code=bank_info.get(rid,('',''))
             targets={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
@@ -177,6 +183,10 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
                 actions=(f'<a class="btn primary" href="/apply/late-early/{rid}/edit">編集する</a>'
                     f'<form method="post" action="/apply/late-early/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
                     f'<input type="hidden" name="csrf" value="{h(late_csrf)}"><button class="btn secondary">取り下げる</button></form>')
+            elif typ=='holidaywork':
+                actions=(f'<a class="btn primary" href="/apply/holidaywork/{rid}/edit">編集する</a>'
+                    f'<form method="post" action="/apply/holidaywork/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
+                    f'<input type="hidden" name="csrf_token" value="{h(holiday_csrf)}"><button class="btn secondary">取り下げる</button></form>')
             elif typ=='bank':
                 actions=(f'<a class="btn primary" href="/apply/bank/{rid}/edit">編集する</a>'
                   f'<form method="post" action="/apply/bank/{rid}/withdraw" onsubmit="return confirm(\'この口座届を取り下げますか？\')">'

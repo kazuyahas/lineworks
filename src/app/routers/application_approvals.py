@@ -15,10 +15,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 router = APIRouter()
 log = logging.getLogger(__name__)
 STATUS = {'PENDING':'承認待ち','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ'}
-KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届'}
+KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届','holidaywork':'休日出勤申請'}
 LEAVE = {'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD = {'3m':'直近3か月','1y':'1年以内','all':'全期間'}
-TABLES = {'leave':('leave_requests','leave_request_history'), 'address':('address_requests','address_request_history'), 'name':('name_change_requests','name_change_request_history'), 'commute':('commute_requests','commute_request_history'), 'bank':('bank_requests','bank_request_history'), 'late_early':('late_early_requests','late_early_request_history')}
+TABLES = {'leave':('leave_requests','leave_request_history'), 'address':('address_requests','address_request_history'), 'name':('name_change_requests','name_change_request_history'), 'commute':('commute_requests','commute_request_history'), 'bank':('bank_requests','bank_request_history'), 'late_early':('late_early_requests','late_early_request_history'),'holidaywork':('holidaywork_requests','holidaywork_request_history')}
 REASONS={'new':'新規登録','change':'口座変更','other':'その他'}
 TARGETS={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
 
@@ -114,7 +114,8 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
           'name':"NULL::text AS subtype,r.change_date AS target_date,NULL::numeric AS leave_days,CONCAT(r.old_name,' → ',r.new_name,' / ',COALESCE(r.reason,'')) AS details,NULL::jsonb AS segments,NULL::numeric AS total_amount",
           'commute':'NULL::text AS subtype,r.change_date AS target_date,NULL::numeric AS leave_days,r.residence::text AS details,r.segments AS segments,r.total_amount AS total_amount',
           'bank':"r.transfer_target::text AS subtype,r.effective_date AS target_date,NULL::numeric AS leave_days,CONCAT(COALESCE(r.change_reason,''),'|',COALESCE(r.account_last4,'')) AS details,NULL::jsonb AS segments,NULL::numeric AS total_amount",
-            'late_early':"r.request_type::text AS subtype,r.target_date AS target_date,NULL::numeric AS leave_days,CONCAT('所定：',to_char(r.scheduled_time,'HH24:MI'),' / 実際：',to_char(r.actual_time,'HH24:MI'),' / ',COALESCE(r.reason,'')) AS details,NULL::jsonb AS segments,NULL::numeric AS total_amount"
+            'late_early':"r.request_type::text AS subtype,r.target_date AS target_date,NULL::numeric AS leave_days,CONCAT('所定：',to_char(r.scheduled_time,'HH24:MI'),' / 実際：',to_char(r.actual_time,'HH24:MI'),' / ',COALESCE(r.reason,'')) AS details,NULL::jsonb AS segments,NULL::numeric AS total_amount",
+          'holidaywork':"NULL::text AS subtype,r.holiday_work_date AS target_date,NULL::numeric AS leave_days,CONCAT('勤務：',to_char(r.start_time,'HH24:MI'),'～',to_char(r.end_time,'HH24:MI'),' / 休憩：',r.break_minutes,'分 / 振替休日：',COALESCE(r.substitute_holiday::text,'なし'),' / 業務：',COALESCE(r.holiday_work_detail,''),' / 理由：',COALESCE(r.holiday_work_reason,'')) AS details,NULL::jsonb AS segments,NULL::numeric AS total_amount"
         }[typ]
         sqls.append(f'''SELECT '{typ}'::text AS kind,r.request_id,r.applied_at,r.status,r.approval_deadline,r.decision_comment,r.approver_user_id,wa.display_name AS approver_name,wu.display_name AS applicant_name,{details}
           FROM {table} r LEFT JOIN workflow_users wu ON wu.user_id=r.applicant_user_id LEFT JOIN workflow_approvers wa ON wa.user_id=r.approver_user_id
@@ -137,6 +138,7 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         elif typ=='address': detail=f'<dt>住所変更日</dt><dd>{target}</dd><dt>住所形態</dt><dd>{h(r["subtype"])}</dd><dt>新住所</dt><dd>{h(r["details"])}</dd>'
         elif typ=='name': detail=f'<dt>氏名変更日</dt><dd>{target}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='late_early': detail=f'<dt>対象日</dt><dd>{target}</dd><dt>届出区分</dt><dd>{h({"late":"遅刻","early":"早退"}.get(r["subtype"],r["subtype"]))}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
+        elif typ=='holidaywork': detail=f'<dt>休日出勤日</dt><dd>{target}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='commute': detail=f'<dt>変更日</dt><dd>{target}</dd><dt>居住地</dt><dd>{h(r["details"])}</dd><dt>交通経路</dt><dd>{segment_html(r["segments"]) or "登録区間なし"}</dd><dt>合計</dt><dd>{h(r["total_amount"])} 円</dd>'
         else:
             bank_name,branch_code=bank_info.get(r['request_id'],('',''))
