@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from app.routers import admin_menu,admin_users,approvers_api,oauth_login
-from app.routers import apply,application_list,application_approvals
+from app.routers import apply,application_list,application_approvals,leave_halfday_ui
 from app.routers import leave_submit,leave_edit,leave_withdraw
 from app.routers import address_submit,address_edit,address_withdraw
 from app.routers import name_change_submit,name_edit,name_withdraw
@@ -30,6 +30,8 @@ app.include_router(default_admin_page.router)
 app.include_router(approver_maintenance.router)
 app.include_router(apply_menu_admin.router)
 app.include_router(holidaywork_workflow.router)
+# 新規休暇申請の半休表示ルーターを旧 /apply/leave より先に登録
+app.include_router(leave_halfday_ui.router)
 # 既存申請機能
 for router in (apply.router,application_list.router,application_approvals.router,
     leave_submit.router,leave_edit.router,leave_withdraw.router,
