@@ -126,7 +126,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
     commute_csrf=request.session.get('commute_csrf')
     if not commute_csrf:
         commute_csrf=secrets.token_urlsafe(32);request.session['commute_csrf']=commute_csrf
-        late_csrf=request.session.get('late_early_csrf')
+    late_csrf=request.session.get('late_early_csrf')
     if not late_csrf:
         late_csrf=secrets.token_urlsafe(32);request.session['late_early_csrf']=late_csrf
     bank_csrf=request.session.get('bank_csrf')
