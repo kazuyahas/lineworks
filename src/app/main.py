@@ -9,10 +9,10 @@ from app.routers import admin_menu
 from app.routers import admin_users
 from app.routers import approvers_api
 from app.routers import oauth_login
-from app.routers import leave_approvals
+from app.routers import application_approvals
 from app.routers import leave_edit
 from app.routers import leave_submit
-from app.routers import leave_views
+from app.routers import application_list
 from app.routers import leave_withdraw
 from app.routers import address_submit,address_edit, address_withdraw
 from app.routers import name_change_submit,name_edit, name_withdraw
@@ -76,10 +76,10 @@ app.include_router(admin_users.router)
 app.include_router(approvers_api.router)
 app.include_router(oauth_login.router)
 # 休暇申請
-app.include_router(leave_approvals.router)
+app.include_router(application_approvals.router)
 app.include_router(leave_edit.router)
 app.include_router(leave_submit.router)
-app.include_router(leave_views.router)
+app.include_router(application_list.router)
 app.include_router(leave_withdraw.router)
 # 住所変更申請
 app.include_router(address_submit.router)

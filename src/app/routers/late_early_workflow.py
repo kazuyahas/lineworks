@@ -1,91 +1,100 @@
-"""遅刻・早退届: 登録、本人一覧、編集、取り下げ、承認者一覧、承認・却下。"""
+"""遅刻・早退届の申請・編集・取り下げ・承認処理。
+既存の LINE WORKS OAuth セッションと Neon PostgreSQL を使用。
+"""
 import os
 import secrets
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
+from calendar import monthrange
 from html import escape
-from urllib.parse import quote
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter()
-TYPES = {'late': '遅刻届', 'early': '早退届'}
-STATUS = {'PENDING': '申請中', 'APPROVED': '承認済み', 'REJECTED': '却下', 'WITHDRAWN': '取り下げ'}
+TYPES = {'late': '遅刻', 'early': '早退'}
 
-def h(value):
-    return escape(str(value if value is not None else ''), quote=True)
+def h(v):
+    return escape(str(v if v is not None else ''), quote=True)
+
+def user(request):
+    uid = request.session.get('user_id')
+    if not isinstance(uid, str) or not uid:
+        raise HTTPException(401, 'ログインが必要です')
+    return uid
 
 def db():
     url = os.getenv('DATABASE_URL')
     if not url:
-        raise HTTPException(503, 'DATABASE_URLが未設定です')
+        raise HTTPException(503, 'DATABASE_URLが設定されていません')
     return psycopg.connect(url, row_factory=dict_row, connect_timeout=10)
-
-def uid(request):
-    user_id = request.session.get('user_id')
-    if not isinstance(user_id, str) or not user_id:
-        raise HTTPException(401, 'ログインしてください')
-    return user_id
 
 def csrf(request):
     if not request.session.get('late_early_csrf'):
         request.session['late_early_csrf'] = secrets.token_urlsafe(32)
     return request.session['late_early_csrf']
 
-def check_csrf(request, form):
+def verify(request, form):
     expected = request.session.get('late_early_csrf')
-    supplied = str(form.get('csrf', ''))
-    if not isinstance(expected, str) or not secrets.compare_digest(expected, supplied):
+    if not isinstance(expected, str) or not secrets.compare_digest(expected, str(form.get('csrf', ''))):
         raise HTTPException(403, 'CSRF検証に失敗しました')
 
-def page(title, body):
-    return HTMLResponse(f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title>
-<style>body{{font-family:system-ui,sans-serif;background:#f4f7fb;color:#22334a;margin:0}}main{{max-width:880px;margin:28px auto;padding:16px}}section{{background:white;padding:24px;border-radius:14px;box-shadow:0 2px 10px #dce3ee;margin:14px 0}}label{{display:block;margin:12px 0;font-weight:600}}input,select,textarea{{box-sizing:border-box;width:100%;padding:11px;border:1px solid #aab9c9;border-radius:8px;font:inherit}}button,.btn{{display:inline-block;background:#1768b5;color:white;border:0;border-radius:8px;padding:10px 18px;text-decoration:none;cursor:pointer;margin:6px 6px 6px 0}}.secondary{{background:#526579}}.danger{{background:#aa3242}}.grid{{display:grid;grid-template-columns:1fr 1fr;gap:14px}}.muted{{color:#66788a}}@media(max-width:650px){{.grid{{grid-template-columns:1fr}}}}</style></head><body><main><h1>{h(title)}</h1>{body}</main></body></html>''', headers={'Cache-Control':'no-store','Pragma':'no-cache'})
-
-def val(form, name, limit=500):
-    v = str(form.get(name, '')).strip()
-    if not v or len(v) > limit:
+def field(form, name, limit=1000):
+    value = str(form.get(name, '')).strip()
+    if not value or len(value) > limit:
         raise HTTPException(422, f'{name}を確認してください')
-    return v
+    return value
 
-def values(form):
-    kind = val(form, 'request_type', 10)
-    if kind not in TYPES:
-        raise HTTPException(422, '申請種類が不正です')
+def parsed(form):
+    typ = field(form, 'request_type', 10)
+    if typ not in TYPES:
+        raise HTTPException(422, '申請区分が不正です')
     try:
-        target = date.fromisoformat(val(form, 'target_date', 10))
-        deadline = date.fromisoformat(val(form, 'approval_deadline', 10))
-        scheduled = time.fromisoformat(val(form, 'scheduled_time', 5))
-        actual = time.fromisoformat(val(form, 'actual_time', 5))
+        deadline = date.fromisoformat(field(form, 'approval_deadline', 10))
+        target = date.fromisoformat(field(form, 'target_date', 10))
+        scheduled = time.fromisoformat(field(form, 'scheduled_time', 5))
+        actual = time.fromisoformat(field(form, 'actual_time', 5))
     except ValueError:
-        raise HTTPException(422, '日付または時刻が不正です')
-    if (kind == 'late' and actual <= scheduled) or (kind == 'early' and actual >= scheduled):
-        raise HTTPException(422, '遅刻・早退の時刻の前後関係を確認してください')
-    return (val(form, 'approver_user_id', 200), deadline, target, kind, scheduled, actual, val(form, 'reason', 1000))
+        raise HTTPException(422, '日付・時刻を確認してください')
+    if (typ == 'late' and actual <= scheduled) or (typ == 'early' and actual >= scheduled):
+        raise HTTPException(422, '遅刻・早退の時刻の前後関係が正しくありません')
+    return (field(form, 'approver_user_id', 200), deadline, target, typ, scheduled, actual, field(form, 'reason', 1000))
+
+def page(title, body):
+    return HTMLResponse(f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title><link rel="stylesheet" href="/static/style.css"><style>
+.late-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}.late-form .field{{margin:15px 0}}.late-form label{{display:block;font-weight:700;margin-bottom:7px}}.late-form input,.late-form select,.late-form textarea{{box-sizing:border-box;display:block;width:100%;padding:11px;border:1px solid #aab9c9;border-radius:9px;font:inherit;background:#fff}}.late-form .choices{{display:flex;gap:12px;flex-wrap:wrap}}.late-form .choice{{display:flex;align-items:center;gap:7px;padding:10px 14px;background:#f5f8fd;border:1px solid #dbe5f1;border-radius:10px;cursor:pointer}}.late-form .choice input{{width:auto;margin:0}}.late-form .actions{{display:flex;gap:8px;flex-wrap:wrap}}.late-note{{color:#586b80}}@media(max-width:600px){{.late-grid{{grid-template-columns:1fr}}}}
+</style></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>{h(title)}</h1><p class="sub">必要事項を入力して承認者に申請します。</p></header><section class="card">{body}</section></main></body></html>''',headers={'Cache-Control':'no-store','Pragma':'no-cache'})
+
+def add_months(day, months=3):
+    y = day.year + (day.month - 1 + months)//12
+    m = (day.month - 1 + months)%12 + 1
+    return date(y,m,min(day.day,monthrange(y,m)[1]))
 
 def form_page(request, record=None):
-    uid(request)
+    user(request)
+    record = record or {}
     with db() as conn:
         approvers = conn.execute('SELECT user_id,display_name FROM workflow_approvers ORDER BY display_name').fetchall()
-    record = record or {}
-    def field(key, default=''):
-        v = record.get(key, default)
-        return v.isoformat(timespec='minutes') if isinstance(v, time) else h(v)
-    options = ''.join(f'<option value="{h(a["user_id"])}" {"selected" if record.get("approver_user_id")==a["user_id"] else ""}>{h(a["display_name"])}</option>' for a in approvers)
-    if not options:
+    if not approvers:
         raise HTTPException(503, '承認者が登録されていません')
+    def get(key, default=''):
+        v = record.get(key, default)
+        return h(v.strftime('%H:%M') if isinstance(v, time) else v)
+    opts = ''.join(f'<option value="{h(a["user_id"])}" {"selected" if a["user_id"]==record.get("approver_user_id") else ""}>{h(a["display_name"])}</option>' for a in approvers)
+    selected = record.get('request_type','late')
+    choices = ''.join(f'<label class="choice"><input type="radio" name="request_type" value="{k}" {"checked" if k==selected else ""} required>{v}</label>' for k,v in TYPES.items())
     editing = bool(record.get('request_id'))
     action = f'/apply/late-early/{record["request_id"]}/edit' if editing else '/apply/late-early/submit'
     today = date.today()
-    deadline = today + timedelta(days=90)
-    body = f'''<section><form method="post" action="{action}"><input type="hidden" name="csrf" value="{h(csrf(request))}">
-<label>申請種類<select name="request_type" required>{''.join(f'<option value="{k}" {"selected" if record.get("request_type", "late")==k else ""}>{v}</option>' for k,v in TYPES.items())}</select></label>
-<label>承認者<select name="approver_user_id" required><option value="">選択してください</option>{options}</select></label>
-<div class="grid"><label>対象日<input type="date" name="target_date" value="{field('target_date',today.isoformat())}" required></label><label>承認期限<input type="date" name="approval_deadline" value="{field('approval_deadline',deadline.isoformat())}" required></label></div>
-<div class="grid"><label>所定時刻（遅刻は始業、早退は終業）<input type="time" name="scheduled_time" value="{field('scheduled_time','09:00')}" required></label><label>実際の時刻（遅刻は出勤、早退は退勤）<input type="time" name="actual_time" value="{field('actual_time','09:30')}" required></label></div>
-<label>理由<textarea name="reason" rows="4" maxlength="1000" required>{field('reason')}</textarea></label>
-<button type="submit">{'更新する' if editing else '申請する'}</button><a class="btn secondary" href="/apply/late-early/my">自分の届出一覧</a><a class="btn secondary" href="/apply">申請TOPへ</a></form></section>'''
+    body = f'''<form class="late-form" method="post" action="{action}"><input type="hidden" name="csrf" value="{h(csrf(request))}">
+<div class="field"><label for="late-approver">承認者</label><select id="late-approver" name="approver_user_id" required><option value="">選択してください</option>{opts}</select></div>
+<div class="field"><label for="late-deadline">承認期限</label><input id="late-deadline" type="date" name="approval_deadline" value="{get('approval_deadline',add_months(today))}" required></div>
+<div class="field"><label>届出区分</label><div class="choices">{choices}</div></div>
+<div class="field"><label for="late-date">対象日</label><input id="late-date" type="date" name="target_date" value="{get('target_date',today)}" required></div>
+<div class="late-grid"><div class="field"><label for="late-scheduled">所定時刻（遅刻：始業、早退：終業）</label><input id="late-scheduled" type="time" name="scheduled_time" value="{get('scheduled_time','09:00')}" required></div><div class="field"><label for="late-actual">実際の時刻（遅刻：出勤、早退：退勤）</label><input id="late-actual" type="time" name="actual_time" value="{get('actual_time','09:30')}" required></div></div>
+<div class="field"><label for="late-reason">理由</label><textarea id="late-reason" name="reason" rows="4" maxlength="1000" required>{get('reason')}</textarea></div>
+<p class="late-note">時刻は24時間表記です。遅刻は実際の時刻が所定時刻より後、早退は前になるよう入力してください。</p>
+<div class="actions"><button class="btn primary" type="submit">{'更新する' if editing else '申請する'}</button><a class="btn secondary" href="/apply/my?kind=late_early">自分の申請一覧</a><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></form>'''
     return page('遅刻・早退届' + ('（編集）' if editing else ''), body)
 
 @router.get('/apply/late-early/new')
@@ -94,100 +103,91 @@ def new(request: Request):
 
 @router.post('/apply/late-early/submit')
 async def submit(request: Request):
-    user = uid(request)
+    uid = user(request)
     form = await request.form()
-    check_csrf(request, form)
-    data = values(form)
+    verify(request,form)
+    data = parsed(form)
     with db() as conn:
-        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s', (data[0],)).fetchone():
+        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(data[0],)).fetchone():
             raise HTTPException(422, '承認者が不正です')
-        rid = conn.execute('''INSERT INTO late_early_requests(applicant_user_id,approver_user_id,approval_deadline,target_date,request_type,scheduled_time,actual_time,reason) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING request_id''', (user,*data)).fetchone()['request_id']
-        conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,new_status) VALUES(%s,%s,'CREATE','PENDING')",(rid,user))
+        rid = conn.execute('''INSERT INTO late_early_requests(applicant_user_id,approver_user_id,approval_deadline,target_date,request_type,scheduled_time,actual_time,reason) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING request_id''',(uid,*data)).fetchone()['request_id']
+        conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,new_status) VALUES(%s,%s,'CREATE','PENDING')",(rid,uid))
     return RedirectResponse(f'/apply/late-early/complete?request_id={rid}',status_code=303)
 
 @router.get('/apply/late-early/complete')
-def complete(request: Request, request_id: int):
-    user = uid(request)
+def complete(request: Request, request_id:int):
+    uid = user(request)
     with db() as conn:
-        row = conn.execute('SELECT request_type FROM late_early_requests WHERE request_id=%s AND applicant_user_id=%s',(request_id,user)).fetchone()
-    if not row: raise HTTPException(404,'届出が見つかりません')
-    return page('申請完了',f'<section><p>{TYPES[row["request_type"]]}を受け付けました。申請番号：{request_id}</p><a class="btn" href="/apply/late-early/my">自分の届出一覧へ</a><a class="btn secondary" href="/apply">申請TOPへ</a></section>')
-
-def cards(request, rows, approver=False):
-    out = ''
-    for r in rows:
-        status = STATUS.get(r['status'],r['status'])
-        person = f'<p>申請者：{h(r.get("applicant_name") or r["applicant_user_id"])}</p>' if approver else ''
-        actions = ''
-        if r['status']=='PENDING':
-            if approver and r['approver_user_id']==uid(request):
-                actions = f'''<form method="post" action="/apply/late-early/{r['request_id']}/decision"><input type="hidden" name="csrf" value="{h(csrf(request))}"><label>承認・却下コメント<textarea name="comment" maxlength="1000"></textarea></label><button name="decision" value="APPROVED">承認</button><button class="danger" name="decision" value="REJECTED">却下</button></form>'''
-            elif not approver:
-                actions = f'''<a class="btn" href="/apply/late-early/{r['request_id']}/edit">編集</a><form method="post" action="/apply/late-early/{r['request_id']}/withdraw" style="display:inline"><input type="hidden" name="csrf" value="{h(csrf(request))}"><button class="danger" type="submit">取り下げ</button></form>'''
-        out += f'''<section><h2>{TYPES.get(r['request_type'],r['request_type'])}　#{r['request_id']}　{status}</h2>{person}<p>対象日：{r['target_date']}　所定時刻：{str(r['scheduled_time'])[:5]}　実際の時刻：{str(r['actual_time'])[:5]}</p><p>理由：{h(r['reason'])}</p><p>承認者：{h(r.get('approver_name') or r['approver_user_id'])}</p><p class="muted">申請日時：{r['applied_at'].strftime('%Y-%m-%d %H:%M')}</p>{actions}</section>'''
-    return out or '<section>該当する届出はありません。</section>'
-
-@router.get('/apply/late-early/my')
-def mine(request: Request):
-    user = uid(request)
-    with db() as conn:
-        rows = conn.execute('''SELECT r.*,a.display_name AS approver_name FROM late_early_requests r LEFT JOIN workflow_approvers a ON a.user_id=r.approver_user_id WHERE r.applicant_user_id=%s ORDER BY r.applied_at DESC LIMIT 100''',(user,)).fetchall()
-    return page('自分の遅刻・早退届',f'<a class="btn" href="/apply/late-early/new">新規申請</a><a class="btn secondary" href="/apply">申請TOPへ</a>'+cards(request,rows))
+        row = conn.execute('SELECT request_type FROM late_early_requests WHERE request_id=%s AND applicant_user_id=%s',(request_id,uid)).fetchone()
+    if not row:
+        raise HTTPException(404, '申請が見つかりません')
+    return page('申請完了',f'<p>{h(TYPES[row["request_type"]])}届を受け付けました。</p><p>申請番号：{request_id}</p><div class="actions"><a class="btn primary" href="/apply/my?kind=late_early">自分の申請一覧</a><a class="btn secondary" href="/apply">申請メニューへ</a></div>')
 
 @router.get('/apply/late-early/{request_id}/edit')
-def edit(request: Request, request_id: int):
-    user = uid(request)
+def edit(request:Request,request_id:int):
+    uid=user(request)
     with db() as conn:
-        row = conn.execute("SELECT * FROM late_early_requests WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING'",(request_id,user)).fetchone()
-    if not row: raise HTTPException(404,'編集できる届出がありません')
+        row=conn.execute("SELECT * FROM late_early_requests WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING'",(request_id,uid)).fetchone()
+    if not row:
+        raise HTTPException(404, '編集できる申請がありません')
     return form_page(request,row)
 
 @router.post('/apply/late-early/{request_id}/edit')
-async def save(request: Request, request_id: int):
-    user = uid(request)
-    form = await request.form()
-    check_csrf(request,form)
-    data = values(form)
+async def edit_save(request:Request,request_id:int):
+    uid=user(request)
+    form=await request.form()
+    verify(request,form)
+    data=parsed(form)
     with db() as conn:
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(data[0],)).fetchone():
-            raise HTTPException(422,'承認者が不正です')
-        result = conn.execute('''UPDATE late_early_requests SET approver_user_id=%s,approval_deadline=%s,target_date=%s,request_type=%s,scheduled_time=%s,actual_time=%s,reason=%s,updated_at=now() WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id''',(*data,request_id,user)).fetchone()
-        if not result: raise HTTPException(409,'申請中のみ編集できます')
-        conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,old_status,new_status) VALUES(%s,%s,'EDIT','PENDING','PENDING')",(request_id,user))
-    return RedirectResponse('/apply/late-early/my',status_code=303)
+            raise HTTPException(422, '承認者が不正です')
+        row=conn.execute("""UPDATE late_early_requests SET approver_user_id=%s,approval_deadline=%s,target_date=%s,request_type=%s,scheduled_time=%s,actual_time=%s,reason=%s,updated_at=now() WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id""",(*data,request_id,uid)).fetchone()
+        if not row:
+            raise HTTPException(409,'申請中のみ編集できます')
+        conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,old_status,new_status) VALUES(%s,%s,'EDIT','PENDING','PENDING')",(request_id,uid))
+    return RedirectResponse('/apply/my?kind=late_early',status_code=303)
 
 @router.post('/apply/late-early/{request_id}/withdraw')
-async def withdraw(request: Request, request_id: int):
-    user = uid(request)
-    form = await request.form()
-    check_csrf(request,form)
+async def withdraw(request:Request,request_id:int):
+    uid=user(request)
+    form=await request.form()
+    verify(request,form)
     with db() as conn:
-        row=conn.execute("UPDATE late_early_requests SET status='WITHDRAWN',withdrawn_at=now(),updated_at=now() WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id",(request_id,user)).fetchone()
-        if not row: raise HTTPException(409,'取り下げできる届出がありません')
-        conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,old_status,new_status) VALUES(%s,%s,'WITHDRAW','PENDING','WITHDRAWN')",(request_id,user))
-    return RedirectResponse('/apply/late-early/my',status_code=303)
+        row=conn.execute("UPDATE late_early_requests SET status='WITHDRAWN',withdrawn_at=now(),updated_at=now() WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id",(request_id,uid)).fetchone()
+        if not row:
+            raise HTTPException(409, '申請中のみ取り下げできます')
+        conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,old_status,new_status) VALUES(%s,%s,'WITHDRAW','PENDING','WITHDRAWN')",(request_id,uid))
+    return RedirectResponse('/apply/my?kind=late_early',status_code=303)
 
 @router.get('/apply/late-early/approvals')
-def approvals(request: Request):
-    user = uid(request)
+def approvals(request:Request):
+    uid=user(request)
     with db() as conn:
-        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(user,)).fetchone():
+        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(uid,)).fetchone():
             raise HTTPException(403,'承認者のみ閲覧できます')
-        rows = conn.execute('''SELECT r.*,u.display_name AS applicant_name,a.display_name AS approver_name FROM late_early_requests r LEFT JOIN workflow_users u ON u.user_id=r.applicant_user_id LEFT JOIN workflow_approvers a ON a.user_id=r.approver_user_id WHERE r.status='PENDING' ORDER BY r.applied_at DESC LIMIT 100''').fetchall()
-    return page('遅刻・早退届 承認待ち一覧','<a class="btn secondary" href="/apply">申請TOPへ</a>'+cards(request,rows,approver=True))
+        rows=conn.execute("""SELECT r.*,u.display_name applicant_name,a.display_name approver_name FROM late_early_requests r LEFT JOIN workflow_users u ON u.user_id=r.applicant_user_id LEFT JOIN workflow_approvers a ON a.user_id=r.approver_user_id WHERE r.status='PENDING' ORDER BY r.applied_at DESC LIMIT 100""").fetchall()
+    cards=[]
+    for r in rows:
+        act=''
+        if r['approver_user_id']==uid:
+            act=f'''<form method="post" action="/apply/late-early/{r['request_id']}/decision"><input type="hidden" name="csrf" value="{h(csrf(request))}"><label>承認・却下コメント<textarea name="comment" maxlength="1000"></textarea></label><div class="actions"><button class="btn primary" name="decision" value="APPROVED">承認</button><button class="btn secondary" name="decision" value="REJECTED">却下</button></div></form>'''
+        cards.append(f'''<article class="card"><h2>{h(TYPES[r['request_type']])}届　#{r['request_id']}</h2><p>申請者：{h(r['applicant_name'] or r['applicant_user_id'])}　承認者：{h(r['approver_name'] or r['approver_user_id'])}</p><p>対象日：{h(r['target_date'])}　所定：{str(r['scheduled_time'])[:5]}　実際：{str(r['actual_time'])[:5]}</p><p>理由：{h(r['reason'])}</p>{act}</article>''')
+    return page('遅刻・早退届 承認待ち一覧',''.join(cards) or '<p>該当する申請はありません。</p>')
 
 @router.post('/apply/late-early/{request_id}/decision')
-async def decision(request: Request, request_id: int):
-    user = uid(request)
-    form = await request.form()
-    check_csrf(request,form)
-    decision_value = val(form,'decision',20)
-    if decision_value not in ('APPROVED','REJECTED'):
-        raise HTTPException(422,'承認・却下の指定が不正です')
-    comment = str(form.get('comment','')).strip()
-    if len(comment)>1000: raise HTTPException(422,'コメントが長すぎます')
+async def decision(request:Request,request_id:int):
+    uid=user(request)
+    form=await request.form()
+    verify(request,form)
+    status=field(form,'decision',20)
+    if status not in ('APPROVED','REJECTED'):
+        raise HTTPException(422,'処理区分が不正です')
+    comment=str(form.get('comment','')).strip()
+    if len(comment)>1000:
+        raise HTTPException(422,'コメントが長すぎます')
     with db() as conn:
-        row=conn.execute("UPDATE late_early_requests SET status=%s,decision_comment=%s,decided_at=now(),updated_at=now() WHERE request_id=%s AND approver_user_id=%s AND status='PENDING' RETURNING request_id",(decision_value,comment,request_id,user)).fetchone()
-        if not row: raise HTTPException(409,'担当承認者の申請中データのみ処理できます')
-        conn.execute('INSERT INTO late_early_request_history(request_id,actor_user_id,action,old_status,new_status) VALUES(%s,%s,%s,%s,%s)',(request_id,user,decision_value,'PENDING',decision_value))
+        row=conn.execute("UPDATE late_early_requests SET status=%s,decision_comment=%s,decided_at=now(),updated_at=now() WHERE request_id=%s AND approver_user_id=%s AND status='PENDING' RETURNING request_id",(status,comment,request_id,uid)).fetchone()
+        if not row:
+            raise HTTPException(409,'担当承認者の申請中データのみ処理できます')
+        conn.execute('INSERT INTO late_early_request_history(request_id,actor_user_id,action,old_status,new_status) VALUES(%s,%s,%s,%s,%s)',(request_id,uid,status,'PENDING',status))
     return RedirectResponse('/apply/late-early/approvals',status_code=303)
