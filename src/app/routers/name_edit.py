@@ -16,7 +16,7 @@ def csrf(req):
         token=secrets.token_urlsafe(32); req.session['name_edit_csrf']=token
     return token
 def page(body):
-    return HTMLResponse('''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>氏名変更申請の編集</title><link rel="stylesheet" href="/static/style.css"><style>main{max-width:720px;margin:20px auto;padding:20px;background:white;border-radius:14px}label{display:block;margin:14px 0}input,select,textarea{display:block;width:100%;box-sizing:border-box;padding:10px}button{padding:12px}</style></head><body><main><h1>氏名変更申請の編集</h1>'''+body+'</main></body></html>')
+    return HTMLResponse('''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>氏名変更申請の編集</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><span class="eyebrow">申請内容の変更</span><h1>氏名変更申請の編集</h1><p class="sub">内容を確認し、必要な項目を変更してください。</p></header><section class="card">'''+body+'</section></main></body></html>',headers={'Cache-Control':'no-store'})
 @router.get('/apply/name-change/{request_id}/edit',response_class=HTMLResponse)
 def edit_form(request:Request,request_id:int):
     user=user_of(request)
@@ -27,13 +27,13 @@ def edit_form(request:Request,request_id:int):
         approvers=conn.execute('SELECT user_id,display_name FROM workflow_approvers ORDER BY display_name').fetchall()
     opts=''.join(f'<option value="{h(a["user_id"])}" {"selected" if a["user_id"]==row["approver_user_id"] else ""}>{h(a["display_name"])}</option>' for a in approvers if a['user_id']!=user)
     def inp(label,key,typ='text'):
-        return f'<label>{label}<input type="{typ}" name="{key}" value="{h(row[key])}" required></label>'
+        return f'<div class="field"><label for="{key}">{label}</label><input id="{key}" type="{typ}" name="{key}" value="{h(row[key])}" required></div>'
     body=(f'<form method="post" action="/apply/name-change/{request_id}/edit"><input type="hidden" name="csrf_token" value="{h(csrf(request))}">'
-          f'<label>承認者<select name="approver_id" required>{opts}</select></label>'
+          f'<div class="field"><label for="approver_id">承認者</label><select id="approver_id" name="approver_id" required>{opts}</select></div>'
           +inp('承認期限','approval_deadline','date')+inp('氏名変更日','change_date','date')
           +inp('変更前氏名','old_name')+inp('変更後氏名','new_name')
-          +f'<label>変更理由<textarea name="reason" maxlength="2000">{h(row["reason"])}</textarea></label>'
-          +'<button type="submit">更新する</button></form><p><a href="/apply/my">申請一覧へ戻る</a></p>')
+          +f'<div class="field"><label for="reason">変更理由</label><textarea id="reason" name="reason" rows="4" maxlength="2000">{h(row["reason"])}</textarea></div>'
+          +'<div class="actions"><button class="btn primary" type="submit">更新する</button><a class="btn secondary" href="/apply/my">申請一覧へ戻る</a></div></form>')
     return page(body)
 @router.post('/apply/name-change/{request_id}/edit')
 def edit_save(request:Request,request_id:int,csrf_token:str=Form(...),approver_id:str=Form(...),approval_deadline:str=Form(...),change_date:str=Form(...),old_name:str=Form(...),new_name:str=Form(...),reason:str=Form('')):
