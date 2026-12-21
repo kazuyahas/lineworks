@@ -184,7 +184,9 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
             elif typ=='address':
                 actions=f'<a class="btn primary" href="/apply/address/{rid}/edit">編集する</a>'
             elif typ=='name':
-                actions=f'<a class="btn primary" href="/apply/name/{rid}/edit">編集する</a>'
+                actions=(f'<a class="btn primary" href="/apply/name-change/{rid}/edit">編集する</a>'
+                    f'<form method="post" action="/apply/name-change/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
+                    f'<input type="hidden" name="csrf_token" value="{h(leave_csrf)}"><button class="btn secondary">取り下げる</button></form>')
         comment=f'<dt>承認者コメント</dt><dd>{h(r["decision_comment"])}</dd>' if r['decision_comment'] else ''
         cards.append(f'''<article class="request-card"><div class="request-head"><strong>{h(KIND[typ])}　申請番号：{rid}</strong><span class="badge">{h(STATUS.get(r['status'],r['status']))}</span></div>
           <dl><dt>申請日時</dt><dd>{h(when)}</dd>{fields}<dt>承認者</dt><dd>{h(r['approver_name'] or '氏名未登録')}</dd><dt>承認期限</dt><dd>{h(r['approval_deadline'])}</dd>{comment}</dl><div class="actions">{actions}</div></article>''')
