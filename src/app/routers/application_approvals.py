@@ -146,6 +146,14 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
             detail=f'<dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店番号</dt><dd>{h(branch_code)}</dd><dt>変更適用日</dt><dd>{target}</dd><dt>変更理由</dt><dd>{h(REASONS.get(reason,reason))}</dd><dt>振込対象</dt><dd>{h(TARGETS.get(r["subtype"],r["subtype"]))}</dd><dt>口座番号</dt><dd>***{h(last4)}</dd>'
         if r['status']=='PENDING' and r['approver_user_id']==user:
             action=f'''<form method="post" action="/apply/approvals/{typ}/{r['request_id']}/decision" onsubmit="return confirm('確定しますか？');"><input type="hidden" name="csrf_token" value="{h(token)}"><label>コメント（任意）<textarea name="comment" maxlength="2000"></textarea></label><div class="actions"><button class="btn primary" name="decision" value="APPROVED">承認</button><button class="btn secondary" name="decision" value="REJECTED">却下</button></div></form>'''
+        elif r['status'] in ('APPROVED','REJECTED') and r['approver_user_id']==user:
+            label='承認を取り消す' if r['status']=='APPROVED' else '却下を取り消す'
+            action=(f'<p>処理結果：{h(STATUS[r["status"]])} {h(r["decision_comment"])}</p>'
+                    f'<form method="post" action="/apply/approvals/{typ}/{r["request_id"]}/undo" '
+                    f'onsubmit="return confirm(&#39;処理を取り消して承認待ちに戻しますか？&#39;);">'
+                    f'<input type="hidden" name="csrf_token" value="{h(token)}">'
+                    f'<input type="hidden" name="expected_status" value="{h(r["status"])}">'
+                    f'<button class="btn secondary" type="submit">{label}</button></form>')
         elif r['status']=='PENDING':action='<p>担当承認者のみ操作できます。</p>'
         else:action=f'<p>処理結果：{h(STATUS.get(r["status"],r["status"]))} {h(r["decision_comment"])}</p>'
         applied=r['applied_at']
@@ -180,3 +188,37 @@ def decide(request:Request,kind:str,request_id:int,csrf_token:str=Form(...),deci
         log.exception('承認DB更新失敗')
         raise HTTPException(503,'承認・却下のDB更新に失敗しました') from exc
     return RedirectResponse('/apply/approvals',status_code=303)
+
+
+# 承認・却下の取り消し。担当承認者のみ、履歴を残して承認待ちへ戻す。
+@router.post('/apply/approvals/{kind}/{request_id}/undo')
+def undo_decision(request: Request, kind: str, request_id: int,
+                  csrf_token: str = Form(...), expected_status: str = Form(...)):
+    user = uid(request)
+    if not user:
+        raise HTTPException(401, 'ログインが必要です')
+    token = request.session.get('approval_csrf')
+    if not isinstance(token, str) or not secrets.compare_digest(token, csrf_token):
+        raise HTTPException(403, '確認トークンが無効です')
+    if kind not in TABLES or expected_status not in ('APPROVED', 'REJECTED'):
+        raise HTTPException(422, '取り消し対象が不正です')
+    table, history = TABLES[kind]
+    try:
+        with db() as conn:
+            if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s', (user,)).fetchone():
+                raise HTTPException(403, '承認者ではありません')
+            row = conn.execute(f'''UPDATE {table}
+                SET status='PENDING', decided_at=NULL, decision_comment=NULL,
+                    updated_at=CURRENT_TIMESTAMP
+                WHERE request_id=%s AND approver_user_id=%s AND status=%s
+                RETURNING request_id''', (request_id, user, expected_status)).fetchone()
+            if row is None:
+                raise HTTPException(409, '担当者ではないか、状態がすでに変更されています')
+            conn.execute(f'''INSERT INTO {history}
+                (request_id, actor_user_id, action, old_status, new_status)
+                VALUES (%s,%s,%s,%s,'PENDING')''',
+                (request_id, user, 'UNDO_APPROVAL' if expected_status=='APPROVED' else 'UNDO_REJECTION', expected_status))
+    except psycopg.Error as exc:
+        log.exception('承認・却下取り消しDB更新失敗')
+        raise HTTPException(503, '承認・却下の取り消しに失敗しました') from exc
+    return RedirectResponse('/apply/approvals?status=all', status_code=303)
