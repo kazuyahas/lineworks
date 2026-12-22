@@ -93,7 +93,7 @@ def bank_display_fields(rows, uid):
     for record in records:
         try:
             payload = json.loads(cipher.decrypt(record['account_payload_encrypted'].encode('ascii')).decode('utf-8'))
-            output[record['request_id']] = (str(payload.get('bank_name','')),str(payload.get('branch_code','')))
+            output[record['request_id']] = (str(payload.get('bank_name','')),str(payload.get('branch_name','')))
         except (InvalidToken,ValueError,TypeError,KeyError,UnicodeDecodeError,AttributeError) as exc:
             raise HTTPException(503,'銀行情報を表示できません。暗号化キーを確認してください') from exc
     return output
@@ -129,9 +129,9 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         elif typ=='late_early': fields=f'<dt>対象日</dt><dd>{h(r["target_date"])}</dd><dt>届出内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='holidaywork': fields=f'<dt>休日出勤日</dt><dd>{h(r["target_date"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='bank':
-            bank_name,branch_code=bank_info.get(rid,('',''))
+            bank_name,branch_name=bank_info.get(rid,('',''))
             targets={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
-            fields=f'<dt>変更適用日</dt><dd>{h(r["target_date"])}</dd><dt>振込対象</dt><dd>{h(targets.get(r["subtype"],r["subtype"]))}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd><dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店番号</dt><dd>{h(branch_code)}</dd>'
+            fields=f'<dt>変更適用日</dt><dd>{h(r["target_date"])}</dd><dt>振込対象</dt><dd>{h(targets.get(r["subtype"],r["subtype"]))}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd><dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店名</dt><dd>{h(branch_name)}</dd>'
         else: fields=f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd><dt>通勤経路</dt><dd>{commute_route_html(r["segments"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         actions=''
         if state=='PENDING':

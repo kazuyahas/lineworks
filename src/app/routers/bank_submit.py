@@ -2,6 +2,7 @@
 import os
 import json
 import re
+import unicodedata
 import secrets
 from datetime import date
 from calendar import monthrange
@@ -17,6 +18,14 @@ REASONS={'new':'新規登録','change':'口座変更','other':'その他'}
 TARGETS={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
 
 def h(v): return escape(str(v if v is not None else ''),quote=True)
+# 口座名義: 全角/半角カナ、空白、金融機関で使われる一部記号のみ。
+KANA_RE = re.compile(r"[ァ-ヶーｦ-ﾟ 　・･（）()「」『』-]+\Z")
+def validate_kana(value):
+    value=unicodedata.normalize('NFC',str(value).strip())
+    if not value or len(value)>100 or not KANA_RE.fullmatch(value):
+        raise HTTPException(422,'口座名義（カナ）はカタカナで入力してください')
+    return value
+
 def user(request):
     u=request.session.get('user_id')
     if not isinstance(u,str) or not u: raise HTTPException(401,'ログインが必要です')
@@ -40,7 +49,13 @@ def token(request):
 
 def html(title,body):
     return HTMLResponse(f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title><link rel="stylesheet" href="/static/style.css"><style>
-    .bank-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}.bank-grid label,.bank-full{{display:block;font-weight:700;margin:10px 0}}.bank-grid input,.bank-grid select,.bank-full input,.bank-full select,.bank-full textarea{{display:block;box-sizing:border-box;width:100%;padding:11px;border:1px solid #aab9c9;border-radius:8px;margin-top:6px;font-size:1rem}}.note{{color:#536578}}@media(max-width:600px){{.bank-grid{{grid-template-columns:1fr}}}}</style></head><body><main class="page"><header class="header"><h1>{h(title)}</h1></header><section class="card">{body}</section><script src="/static/bank_lookup_ui.js?v=2" defer></script></main></body></html>''',headers={'Cache-Control':'no-store','Pragma':'no-cache'})
+    .bank-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}.bank-grid label,.bank-full{{display:block;font-weight:700;margin:10px 0}}.bank-grid input,.bank-grid select,.bank-full input,.bank-full select,.bank-full textarea{{display:block;box-sizing:border-box;width:100%;padding:11px;border:1px solid #aab9c9;border-radius:8px;margin-top:6px;font-size:1rem}}.note{{color:#536578}}@media(max-width:600px){{.bank-grid{{grid-template-columns:1fr}}}}</style></head><body><main class="page"><header class="header"><h1>{h(title)}</h1></header><section class="card">{body}</section><script src="/static/bank_lookup_ui.js?v=2" defer></script><script>
+(function(){{const form=document.querySelector('form[action^="/apply/bank/"]');if(!form)return;
+const field=form.querySelector('[name="account_holder_kana"]');if(!field)return;
+const valid=v=>/^[ァ-ヶーｦ-ﾟ 　・･（）()「」『』-]+$/.test(v.trim());
+function check(){{field.setCustomValidity(valid(field.value)?'':'口座名義（カナ）はカタカナで入力してください');}}
+field.addEventListener('input',check);form.addEventListener('submit',check);
+}})();</script></main></body></html>''',headers={'Cache-Control':'no-store','Pragma':'no-cache'})
 
 @router.get('/apply/bank/new',response_class=HTMLResponse)
 def bank_new(request:Request):
@@ -101,7 +116,7 @@ async def bank_submit(request:Request):
     if typ not in ('ordinary','current'):raise HTTPException(422,'預金種目が不正です')
     payload={'bank_name':field('bank_name'),'bank_code':bank_code,'branch_name':field('branch_name'),
              'branch_code':branch_code,'account_type':typ,'account_number':number,
-             'account_holder_kana':field('account_holder_kana')}
+             'account_holder_kana':validate_kana(field('account_holder_kana'))}
     cipher=key().encrypt(json.dumps(payload,ensure_ascii=False).encode('utf-8')).decode('ascii')
     with db() as conn:
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(approver,)).fetchone():

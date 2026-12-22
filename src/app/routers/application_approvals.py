@@ -1,6 +1,9 @@
 """統合承認一覧。管理者のみ本人承認を許可し、承認・却下の戻しにも対応。"""
 import os
 import secrets
+import json
+from cryptography.fernet import InvalidToken
+from . import bank_submit as bank_common
 from datetime import date, datetime
 from calendar import monthrange
 from html import escape
@@ -28,6 +31,23 @@ DETAILS={
  'holidaywork':("r.holiday_work_date","NULL::text","CONCAT('勤務：',to_char(r.start_time,'HH24:MI'),'～',to_char(r.end_time,'HH24:MI'),' / 休憩：',r.break_minutes,'分 / 振替休日：',COALESCE(r.substitute_holiday::text,'なし'),' / 業務：',COALESCE(r.holiday_work_detail,''),' / 理由：',COALESCE(r.holiday_work_reason,''))"),
 }
 def h(v):return escape(str(v if v is not None else ''),quote=True)
+BANK_TARGETS={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
+BANK_REASONS={'new':'新規登録','change':'口座変更','other':'その他'}
+def bank_names(rows):
+    ids=[int(r['request_id']) for r in rows if r['kind']=='bank']
+    if not ids:return {}
+    with db() as conn:
+        records=conn.execute('SELECT request_id,account_payload_encrypted FROM bank_requests WHERE request_id=ANY(%s)',(ids,)).fetchall()
+    cipher=bank_common.key()
+    result={}
+    for rec in records:
+        try:
+            data=json.loads(cipher.decrypt(rec['account_payload_encrypted'].encode('ascii')).decode('utf-8'))
+            result[rec['request_id']]=(str(data.get('bank_name','')),str(data.get('branch_name','')))
+        except (InvalidToken,ValueError,TypeError,UnicodeError,KeyError,AttributeError) as exc:
+            raise HTTPException(503,'銀行情報を表示できません。暗号化キーを確認してください') from exc
+    return result
+
 def db():
     if not os.getenv('DATABASE_URL'):raise HTTPException(503,'DATABASE_URLが未設定です')
     return psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10)
@@ -83,6 +103,7 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
             total=conn.execute('SELECT count(*) AS n FROM ('+union+') q',params).fetchone()['n']
             rows=conn.execute('SELECT * FROM ('+union+') q ORDER BY applied_at DESC,kind,request_id DESC LIMIT %s OFFSET %s',[*params,20,(page-1)*20]).fetchall()
     except psycopg.Error as exc:raise HTTPException(503,'承認一覧を取得できませんでした') from exc
+    bank_info=bank_names(rows)
     cards=[]
     for r in rows:
         typ=r['kind'];rid=r['request_id'];state=r['status']
@@ -98,7 +119,18 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         badge={'PENDING':'#2563eb','APPROVED':'#15803d','REJECTED':'#dc2626','WITHDRAWN':'#111827'}.get(state,'#111827')
         applied=r['applied_at'];applied=applied.astimezone(ZoneInfo('Asia/Tokyo')) if applied and applied.tzinfo else applied
         applied_text=applied.strftime('%Y/%m/%d %H:%M') if applied else ''
-        cards.append(f'''<article class="approval-card" style="{bg}"><div class="head"><strong>{h(KIND[typ])} No.{h(rid)}</strong><span style="color:{badge};font-weight:700">{h(STATUS.get(state,state))}</span></div><dl><dt>申請者</dt><dd>{h(r['applicant_name'] or r['applicant_user_id'])}</dd><dt>申請日時</dt><dd>{h(applied_text)}</dd><dt>承認者</dt><dd>{h(r['approver_name'] or r['approver_user_id'])}</dd><dt>対象日</dt><dd>{h(r['target_date'])}</dd><dt>区分</dt><dd>{h(LEAVE.get(r['subtype'],r['subtype']))}</dd><dt>内容</dt><dd>{h(r['details'])}</dd><dt>承認期限</dt><dd>{h(r['approval_deadline'])}</dd><dt>コメント</dt><dd>{h(r['decision_comment'])}</dd></dl>{form}</article>''')
+        if typ=='bank':
+            bank_name,branch_name=bank_info.get(rid,('',''))
+            subtype_text=BANK_TARGETS.get(r['subtype'],r['subtype'])
+            detail_text=str(r['details'] or '')
+            for code,label in BANK_REASONS.items():
+                detail_text=detail_text.replace('変更理由：'+code+' /','変更理由：'+label+' /',1)
+            extra=f'<dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店名</dt><dd>{h(branch_name)}</dd>'
+        else:
+            subtype_text=LEAVE.get(r['subtype'],r['subtype'])
+            detail_text=r['details']
+            extra=''
+        cards.append(f'''<article class="approval-card" style="{bg}"><div class="head"><strong>{h(KIND[typ])} No.{h(rid)}</strong><span style="color:{badge};font-weight:700">{h(STATUS.get(state,state))}</span></div><dl><dt>申請者</dt><dd>{h(r['applicant_name'] or r['applicant_user_id'])}</dd><dt>申請日時</dt><dd>{h(applied_text)}</dd><dt>承認者</dt><dd>{h(r['approver_name'] or r['approver_user_id'])}</dd><dt>対象日</dt><dd>{h(r['target_date'])}</dd><dt>区分</dt><dd>{h(subtype_text)}</dd><dt>内容</dt><dd>{h(detail_text)}</dd>{extra}<dt>承認期限</dt><dd>{h(r['approval_deadline'])}</dd><dt>コメント</dt><dd>{h(r['decision_comment'])}</dd></dl>{form}</article>''')
     filters=(select('status','ステータス',{'all':'すべて',**STATUS},status)+select('period','期間',PERIOD,period)+select('kind','申請種類',KIND,kind)+select('approver','承認者',{'all':'全承認者',**{a['user_id']:a['display_name'] for a in approvers}},approver)+select('leave_type','休暇種類',LEAVE,leave_type))
     pages=max(1,(total+19)//20)
     def link(p):return '/apply/approvals?'+urlencode(dict(status=status,period=period,kind=kind,leave_type=leave_type,approver=approver,page=p))

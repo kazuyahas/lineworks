@@ -89,7 +89,7 @@ async def edit_save(request:Request,request_id:int):
         data=decrypt(row[5])
         data.update({'bank_name':field(form,'bank_name'),'bank_code':bcode,
           'branch_name':field(form,'branch_name'),'branch_code':brcode,
-          'account_type':typ,'account_holder_kana':field(form,'account_holder_kana')})
+          'account_type':typ,'account_holder_kana':common.validate_kana(field(form,'account_holder_kana'))})
         if number:data['account_number']=number
         last4=str(data['account_number'])[-4:]
         encrypted=common.key().encrypt(json.dumps(data,ensure_ascii=False).encode('utf-8')).decode('ascii')
