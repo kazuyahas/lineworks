@@ -3,7 +3,6 @@ import json
 import re
 import secrets
 from datetime import date
-from html import escape
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import RedirectResponse

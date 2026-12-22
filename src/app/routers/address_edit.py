@@ -3,7 +3,6 @@ import os
 import secrets
 from datetime import date
 from html import escape
-from urllib.parse import quote
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Form

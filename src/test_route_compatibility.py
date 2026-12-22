@@ -7,7 +7,6 @@ import os
 from collections import Counter
 from pathlib import Path
 
-import pytest
 from fastapi.routing import APIRoute
 
 # Required for importing the app; no real secrets are needed for route introspection.
