@@ -4,14 +4,14 @@ import secrets
 from datetime import date, datetime, time, timedelta
 from html import escape
 from zoneinfo import ZoneInfo
-import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 def h(value): return escape('' if value is None else str(value), quote=True)
-def db(): return psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row)
+def db(): return connect(os.environ['DATABASE_URL'], row_factory=dict_row)
 def user(req): return str(req.session.get('user_id') or '')
 def token(req):
     value=req.session.get('holidaywork_csrf')
