@@ -2,16 +2,16 @@
 import os, json, secrets
 from decimal import Decimal, InvalidOperation
 from html import escape
-import psycopg
 from fastapi import APIRouter, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 from app.routers.self_approval_policy import validate_self_approver, validate_self_decision
 
 router = APIRouter()
 KINDS = ['新区間（電車１）','新区間（電車２）','新区間（電車３）','新区間（バス１）','交通用具利用の場合']
 PREFIX = ['train1','train2','train3','bus1','vehicle']
 
-def db(): return psycopg.connect(os.environ['DATABASE_URL'])
+def db(): return connect(os.environ['DATABASE_URL'])
 def uid(req):
     u=req.session.get('user_id')
     if not u: raise HTTPException(401,'LINE WORKSでログインしてください')
