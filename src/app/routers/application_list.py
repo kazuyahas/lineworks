@@ -11,6 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, Query, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 STATUS = {'PENDING':'申請中','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ済み'}
@@ -72,7 +73,7 @@ def fetch(uid, status, period, kind, leave_type, page):
         params.extend(args)
     union = ' UNION ALL '.join(parts)
     try:
-        with psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row, connect_timeout=10) as conn:
+        with connect(os.environ['DATABASE_URL'], row_factory=dict_row, connect_timeout=10) as conn:
             total = conn.execute('SELECT count(*) AS n FROM ('+union+') q',params).fetchone()['n']
             rows = conn.execute('SELECT * FROM ('+union+') q ORDER BY applied_at DESC,kind,request_id DESC LIMIT %s OFFSET %s',params+[PAGE_SIZE,(page-1)*PAGE_SIZE]).fetchall()
         return rows,total
@@ -87,7 +88,7 @@ def bank_display_fields(rows, uid):
     if not secret: raise HTTPException(503,'BANK_FERNET_KEYが未設定です')
     try: cipher = Fernet(secret.encode('ascii'))
     except (ValueError, TypeError) as exc: raise HTTPException(503,'暗号化キーが不正です') from exc
-    with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
+    with connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
         records = conn.execute('SELECT request_id,account_payload_encrypted FROM bank_requests WHERE request_id=ANY(%s) AND applicant_user_id=%s',[ids,uid]).fetchall()
     output = {}
     for record in records:

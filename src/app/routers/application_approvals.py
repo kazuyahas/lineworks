@@ -13,6 +13,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Query, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 from app.routers.self_approval_policy import validate_self_decision, is_admin, TABLES as REQUEST_TABLES
 
 router=APIRouter()
@@ -51,7 +52,7 @@ def bank_names(rows):
 
 def db():
     if not os.getenv('DATABASE_URL'):raise HTTPException(503,'DATABASE_URLが未設定です')
-    return psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10)
+    return connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10)
 def uid(request):
     v=request.session.get('user_id')
     return v if isinstance(v,str) and v else None
