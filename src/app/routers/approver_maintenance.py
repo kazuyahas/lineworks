@@ -6,11 +6,12 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Form
 from fastapi.responses import RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 
 def db():
-    return psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row, connect_timeout=10)
+    return connect(os.environ['DATABASE_URL'], row_factory=dict_row, connect_timeout=10)
 
 def is_admin(user_id):
     if not user_id: return False
