@@ -88,37 +88,7 @@ async def apply_address(request: Request):
 # /apply/name
 @router.get("/apply/name", response_class=HTMLResponse)
 async def apply_name():
-    return """
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>氏名変更申請</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">NAME CHANGE REQUEST</div><h1>氏名変更申請</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/name/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
-<input name="apply_date" type="hidden" value="{NOW}"/>
-<label>承認期限：</label>
-<input name="approval_deadline" type="date"/></div>
-<div class="field"><label>旧姓：</label>
-<input name="old_name" type="text"/></div>
-<div class="field"><label>新姓：</label>
-<input name="new_name" type="text"/></div>
-<div class="field"><label>変更理由：</label>
-<textarea name="reason" rows="4"></textarea></div>
-<div class="field"><label>変更日：</label>
-<input name="change_date" type="date"/></div>
-<div class="actions"><button class="btn primary" type="submit">申請する</button></div></form><div class="actions"><a class="btn secondary" href="/apply">申請メニューに戻る</a></div></section></main><script>
-(function () {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const pad = n => String(n).padStart(2, '0');
-  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const deadline = new Date(today.getFullYear(), today.getMonth()+3, 1);
-  const lastDay = new Date(deadline.getFullYear(), deadline.getMonth()+1, 0).getDate();
-  deadline.setDate(Math.min(today.getDate(), lastDay));
-  const todayStr = fmt(today);
-  document.querySelectorAll('input[name="approval_deadline"]').forEach(e => { if (!e.value) e.value = fmt(deadline); });
-  document.querySelectorAll('input[type="date"]:not([name="approval_deadline"])').forEach(e => { if (!e.value) e.value = todayStr; });
-  document.querySelectorAll('input[name="apply_date"]').forEach(e => { if (!e.value || e.value === '{NOW}') e.value = todayStr; });
-  document.querySelectorAll('input[type="datetime-local"]').forEach(e => { if (!e.value) e.value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`; });
-})();
-</script>
-</body></html>
-"""
+    return RedirectResponse('/apply/name-change', status_code=303)
 
 
 # /apply/bank : 新しい登録画面へ転送
