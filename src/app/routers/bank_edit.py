@@ -57,7 +57,7 @@ def edit_form(request:Request,request_id:int):
     {input_('branch_name','支店名',data.get('branch_name',''),'required maxlength="100"')}
     <label>預金種目{select('account_type',{'ordinary':'普通','current':'当座'},data.get('account_type'))}</label>
     <label>口座番号（現在：***{common.h(last4)}）<input name="account_number" value="" placeholder="変更時のみ7桁を入力" pattern="[0-9]{7}" maxlength="7" inputmode="numeric" autocomplete="off"></label>
-    </div>{input_('account_holder_kana','口座名義（カナ）',data.get('account_holder_kana',''),'required maxlength="100"')}
+    </div><div class="bank-full">{input_('account_holder_kana','口座名義（カナ）',data.get('account_holder_kana',''),'required maxlength="100"')}</div>
     <div class="actions"><button class="btn primary" type="submit">更新する</button><a class="btn secondary" href="/apply/my?kind=bank">申請一覧に戻る</a></div></form>'''
     return common.html('給与・賞与振込口座届（編集）',body)
 
