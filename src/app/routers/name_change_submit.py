@@ -56,7 +56,7 @@ def name_form(request:Request):
     .form-card label{{display:block;font-weight:700;margin:14px 0}}
     .form-card input,.form-card select,.form-card textarea{{display:block;width:100%;box-sizing:border-box;margin-top:7px;padding:11px;border:1px solid #aab9c9;border-radius:9px;font:inherit}}
     .form-card textarea{{min-height:85px}}
-    </style></head><body><main class="page"><header class="header"><h1>氏名変更申請</h1></header>
+    </style></head><body><main class="page"><header class="header"><div class="eyebrow">NAME CHANGE REQUEST</div><h1>氏名変更申請</h1></header>
     <section class="form-card"><form method="post" action="/apply/name-change/submit">
     <input type="hidden" name="csrf_token" value="{h(token)}">
     <label>承認者<select name="approver_id" required><option value="">選択してください</option>{opts}</select></label>
