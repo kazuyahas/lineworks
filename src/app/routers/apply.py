@@ -214,7 +214,7 @@ async def apply_address(request: Request):
     csrf_token = secrets.token_urlsafe(32)
     request.session["address_csrf"] = csrf_token
     html = """
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>住所変更申請</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>住所変更申請</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/address/submit" method="post"><div class="field"><input name="csrf_token" type="hidden" value="__ADDRESS_CSRF__"/>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>住所変更申請</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">ADDRESS CHANGE REQUEST</div><h1>住所変更申請</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/address/submit" method="post"><div class="field"><input name="csrf_token" type="hidden" value="__ADDRESS_CSRF__"/>
 <div class="field"><label for="address_approver">承認者</label>
 <select id="address_approver" name="approver_id" required disabled>
 <option value="">承認者を読み込み中...</option></select>
@@ -287,7 +287,7 @@ async def apply_address(request: Request):
 @router.get("/apply/name", response_class=HTMLResponse)
 async def apply_name():
     return """
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>氏名変更申請</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>氏名変更申請</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/name/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>氏名変更申請</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">NAME CHANGE REQUEST</div><h1>氏名変更申請</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/name/submit" method="post"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
 <input name="apply_date" type="hidden" value="{NOW}"/>
 <label>承認期限：</label>
 <input name="approval_deadline" type="date"/></div>
@@ -353,7 +353,7 @@ async def apply_commute(request: Request, address_request_id: int | None = Query
   .commute-section .open-hint{font-size:12px;color:#56687b;font-weight:400}
   .commute-section-body{padding:12px 16px}
   .commute-section input{max-width:100%;box-sizing:border-box}
-  </style></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>通勤定期代変更届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/commute/submit" method="post"><input type="hidden" name="csrf" value="__COMMUTE_CSRF__"><input type="hidden" name="address_request_id" value="__ADDRESS_REQUEST_ID__"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
+  </style></head><body><main class="page"><header class="header"><div class="eyebrow">COMMUTING EXPENSE CHANGE</div><h1>通勤定期代変更届</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/commute/submit" method="post"><input type="hidden" name="csrf" value="__COMMUTE_CSRF__"><input type="hidden" name="address_request_id" value="__ADDRESS_REQUEST_ID__"><div class="field"><input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
 <input name="apply_date" type="hidden" value="{NOW}"/>
 <div class="field"><label for="commute_approver">承認者：</label>
 <select id="commute_approver" name="approver_id" required disabled>
@@ -542,7 +542,7 @@ async def apply_late(request: Request):
 @router.get("/apply/holidaywork", response_class=HTMLResponse)
 async def apply_holidaywork():
     return """
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>休日出勤申請</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">APPLICATION FORM</div><h1>休日出勤申請</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/holidaywork/submit" method="post"><div class="field">申請者（非表示） 
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>休日出勤申請</title><link rel="stylesheet" href="/static/style.css"></head><body><main class="page"><header class="header"><div class="eyebrow">HOLIDAY WORK REQUEST</div><h1>休日出勤申請</h1><p class="sub">必要事項を入力してください。</p></header><section class="card"><form class="legacy-form" action="/apply/holidaywork/submit" method="post"><div class="field">申請者（非表示） 
 <input name="applicant_id" type="hidden" value="USER_ID_PLACEHOLDER"/>
  申請日（非表示） 
 <input name="apply_date" type="hidden" value="{NOW}"/>

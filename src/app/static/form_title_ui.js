@@ -15,21 +15,7 @@
   if(!form)return;
   const edit=/\/edit\/?$/.test(path);
   const main=document.querySelector('main');if(!main)return;
-  const title=match[1]+(edit?'の編集':'');
-  let header=main.querySelector(':scope > header.header');
-  if(!header){header=document.createElement('header');header.className='header';main.insertBefore(header,main.firstChild);}
-  // Only the form header is replaced. Preserve every input, hidden field and action.
-  header.querySelectorAll('h1,.eyebrow,.sub').forEach(e=>e.remove());
-  const eyebrow=document.createElement('div');eyebrow.className='eyebrow';eyebrow.textContent=match[2];
-  const heading=document.createElement('h1');heading.textContent=title;
-  header.prepend(heading);header.prepend(eyebrow);
-  document.title=title;
-  // Remove duplicate title inside the form card, if present.
-  const card=form.closest('.card');
-  if(card){card.querySelectorAll(':scope > h1').forEach(e=>e.remove());}
-  const style=document.createElement('style');
-  style.textContent='main.page,body>main{max-width:900px;margin-inline:auto}.header{margin-bottom:18px}.header .eyebrow{font-size:.78rem;letter-spacing:.12em;font-weight:750;color:#47749f;margin-bottom:5px}.header h1{font-size:clamp(1.4rem,4vw,1.9rem);line-height:1.35;margin:0}.card{min-width:0}';
-  document.head.appendChild(style);
+  // Titles are now rendered server-side by DefaultApproverScriptMiddleware.
   if(path.startsWith('/apply/commute/')&&edit){
     const select=form.querySelector('select[name="reason"]');
     if(select){

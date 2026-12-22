@@ -56,7 +56,7 @@ class DefaultApproverScriptMiddleware(BaseHTTPMiddleware):
         item=form_title(path)
         if item:text=normalize_heading(text,*item)
         tags=('<script defer src="/static/default_approver.js"></script>',
-              '<script defer src="/static/form_title_ui.js?v=2"></script>')
+              '<script defer src="/static/form_title_ui.js?v=3"></script>')
         if '</body>' in text:
             for tag in tags:
                 if tag not in text:text=text.replace('</body>',tag+'</body>',1)
