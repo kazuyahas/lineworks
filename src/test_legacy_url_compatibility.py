@@ -13,7 +13,7 @@ os.environ.setdefault('SESSION_SECRET', 'route-test-only-not-for-production')
 SESSION_SECRET = os.environ['SESSION_SECRET']
 
 from app.main import app
-from app.routers import bank_submit, late_early_workflow, name_change_submit
+from app.routers import application_list, bank_submit, late_early_workflow, name_change_submit
 
 
 EXPECTED_ROUTE_ORDER = (
@@ -176,6 +176,19 @@ def test_legacy_and_current_methods_are_registered():
     }
     assert expected <= routes
     assert ('POST', '/apply/name/submit') not in routes
+
+
+def test_late_early_application_list_links_to_current_form(client, monkeypatch):
+    monkeypatch.setattr(application_list, 'fetch', lambda *args: ([], 0))
+    monkeypatch.setattr(application_list, 'bank_display_fields', lambda rows, uid: {})
+
+    response = client.get(
+        '/apply/my?kind=late_early',
+        headers=session_headers(),
+    )
+
+    assert response.status_code == 200
+    assert 'href="/apply/late-early/new"' in response.text
 
 
 def test_address_entry_requires_login_and_renders_current_form(client):

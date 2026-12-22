@@ -160,7 +160,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         'name': '/apply/name-change',
         'commute': '/apply/commute',
         'bank': '/apply/bank',
-        'late_early': '/apply/late-early',
+        'late_early': '/apply/late-early/new',
         'holidaywork': '/apply/holidaywork',
     }
     create_kind = kind if kind in create_routes else 'leave'
