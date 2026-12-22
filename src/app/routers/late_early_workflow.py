@@ -6,10 +6,10 @@ import secrets
 from datetime import date, datetime, time
 from calendar import monthrange
 from html import escape
-import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 TYPES = {'late': '遅刻', 'early': '早退'}
@@ -27,7 +27,7 @@ def db():
     url = os.getenv('DATABASE_URL')
     if not url:
         raise HTTPException(503, 'DATABASE_URLが設定されていません')
-    return psycopg.connect(url, row_factory=dict_row, connect_timeout=10)
+    return connect(url, row_factory=dict_row, connect_timeout=10)
 
 def csrf(request):
     if not request.session.get('late_early_csrf'):
