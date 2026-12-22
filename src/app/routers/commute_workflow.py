@@ -1,4 +1,3 @@
-qz"""通勤定期代変更届: 登録・編集・取り下げ・個別承認。管理者のみ本人指定・承認可。"""
 import os, json, secrets
 from decimal import Decimal, InvalidOperation
 from html import escape
