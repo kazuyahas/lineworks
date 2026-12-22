@@ -32,6 +32,7 @@ DETAILS={
 }
 def h(v):return escape(str(v if v is not None else ''),quote=True)
 BANK_TARGETS={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
+LATE_EARLY_TYPES={'late':'遅刻','early':'早退'}
 BANK_REASONS={'new':'新規登録','change':'口座変更','other':'その他'}
 def bank_names(rows):
     ids=[int(r['request_id']) for r in rows if r['kind']=='bank']
@@ -119,7 +120,11 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         badge={'PENDING':'#2563eb','APPROVED':'#15803d','REJECTED':'#dc2626','WITHDRAWN':'#111827'}.get(state,'#111827')
         applied=r['applied_at'];applied=applied.astimezone(ZoneInfo('Asia/Tokyo')) if applied and applied.tzinfo else applied
         applied_text=applied.strftime('%Y/%m/%d %H:%M') if applied else ''
-        if typ=='bank':
+        if typ=='late_early':
+            subtype_text=LATE_EARLY_TYPES.get(r['subtype'],r['subtype'])
+            detail_text=r['details']
+            extra=''
+        elif typ=='bank':
             bank_name,branch_name=bank_info.get(rid,('',''))
             subtype_text=BANK_TARGETS.get(r['subtype'],r['subtype'])
             detail_text=str(r['details'] or '')
