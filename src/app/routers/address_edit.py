@@ -8,6 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 ADDRESS_TYPES = {'own':'持ち家','rent':'賃貸','parent':'親元','company_house':'社宅','company_contract':'会社契約'}
@@ -19,7 +20,7 @@ def db():
     url = os.getenv('DATABASE_URL')
     if not url:
         raise HTTPException(503, 'DATABASE_URLが未設定です')
-    return psycopg.connect(url, row_factory=dict_row, connect_timeout=10)
+    return connect(url, row_factory=dict_row, connect_timeout=10)
 
 def current_user(request):
     value = request.session.get('user_id')
