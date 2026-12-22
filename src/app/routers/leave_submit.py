@@ -9,6 +9,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 from app.routers.self_approval_policy import validate_self_approver
 
 router = APIRouter()
@@ -40,7 +41,7 @@ def submit_leave(request:Request,csrf_token:str=Form(...),approver_id:str=Form(.
         raise HTTPException(422,'休暇日数は0.5日単位で指定してください')
     if not os.getenv('DATABASE_URL'):raise HTTPException(503,'DATABASE_URLが未設定です')
     try:
-        with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
+        with connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
             validate_self_approver(conn,user_id,approver_id)
             approver=conn.execute('SELECT user_id FROM workflow_approvers WHERE user_id=%s AND is_active=TRUE',(approver_id,)).fetchone()
             if not approver:raise HTTPException(422,'選択した承認者は現在利用できません')
@@ -63,7 +64,7 @@ def submit_leave(request:Request,csrf_token:str=Form(...),approver_id:str=Form(.
 def leave_complete(request:Request,request_id:int):
     user_id=require_user(request)
     try:
-        with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
+        with connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
             row=conn.execute('''SELECT request_id,leave_date,status FROM leave_requests
                 WHERE request_id=%s AND applicant_user_id=%s''',(request_id,user_id)).fetchone()
     except psycopg.Error as exc:raise HTTPException(503,'登録結果を確認できません') from exc
