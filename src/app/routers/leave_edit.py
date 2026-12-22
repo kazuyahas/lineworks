@@ -1,16 +1,16 @@
-"""申請者本人のPENDING休暇申請を編集。簡易版（編集履歴なし）。"""
+"""休暇申請編集: 管理者のみ本人を承認者に指定可能。"""
 import os
-import secrets
 import re
+import secrets
 from datetime import date
 from decimal import Decimal
 from html import escape
-from urllib.parse import quote
 
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.routers.self_approval_policy import is_admin, validate_self_approver
 
 router = APIRouter()
 LEAVE_TYPES = {'paid': '有給休暇', 'summer': '夏季休暇', 'special': '特別休暇', 'absence': '欠勤'}
@@ -68,17 +68,16 @@ def edit_form(request: Request, request_id: int):
             leave_type, leave_date, leave_days, reason FROM leave_requests
             WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' ''',
             (request_id, user)).fetchone()
+        admin = is_admin(conn, user)
         approvers = conn.execute('''SELECT user_id, display_name FROM workflow_approvers
-            WHERE user_id <> %s ORDER BY display_name''', (user,)).fetchall()
+            WHERE (%s OR user_id <> %s) ORDER BY display_name''', (admin, user)).fetchall()
     if r is None:
         raise HTTPException(404, '申請がないか、編集できない状態です')
     token = secrets.token_urlsafe(32)
     request.session['leave_edit_csrf'] = token
-    reason = r['reason'] or ''
-    reason = reason.replace('\r\n', '\n')
+    reason = (r['reason'] or '').replace('\r\n', '\n')
     period = 'morning' if reason.startswith('午前半休\n') or reason == '午前半休' else ('afternoon' if reason.startswith('午後半休\n') or reason == '午後半休' else 'morning')
     half = Decimal(str(r['leave_days'])) == Decimal('0.5')
-    # 編集フォームには本文だけを表示。旧データの先頭にある半休区分は除去する。
     reason = re.sub(r'^(?:午前半休|午後半休)(?:\n|$)', '', reason, count=1)
     options = ''.join(f'<option value="{h(a["user_id"])}" {"selected" if a["user_id"] == r["approver_user_id"] else ""}>{h(a["display_name"])}</option>' for a in approvers)
     types = ''.join(f'<label class="choice"><input type="radio" name="leave_type" value="{h(k)}" {"checked" if r["leave_type"] == k else ""} required>{h(v)}</label>' for k, v in LEAVE_TYPES.items())
@@ -126,9 +125,6 @@ def save_edit(request: Request, request_id: int,
         raise HTTPException(403, '確認トークンが無効です。編集画面を開き直してください')
     if leave_type not in LEAVE_TYPES or leave_unit not in ('full', 'half'):
         raise HTTPException(422, '休暇種類または休暇単位が不正です')
-    if approver_id == user:
-        raise HTTPException(422, '自分自身を承認者にはできません')
-    # 入力値に旧半休区分が残っていても除去してから、新しい区分を確定する。
     reason = reason.replace('\r\n', '\n')
     reason = re.sub(r'^(?:午前半休|午後半休)(?:\n|$)', '', reason, count=1)
     if len(reason) > 1990:
@@ -143,7 +139,7 @@ def save_edit(request: Request, request_id: int,
         raise HTTPException(422, '休暇日数は0.5～365の0.5日単位で指定してください')
     try:
         with db() as conn:
-            # 承認者の存在確認と申請更新を同一トランザクションで実行
+            validate_self_approver(conn, user, approver_id)
             approver = conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s', (approver_id,)).fetchone()
             if not approver:
                 raise HTTPException(422, '承認者が登録されていません')
