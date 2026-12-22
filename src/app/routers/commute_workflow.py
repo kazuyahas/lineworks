@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from html import escape
 from fastapi import APIRouter, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.approval_html import render_decision_form
 from app.core.database import connect
 from app.routers.self_approval_policy import validate_self_approver, validate_self_decision
 
@@ -171,7 +172,13 @@ def approvals(req:Request):
     for rid,app,appr,status,residence,why,amount in rows:
         action=''
         if status=='PENDING' and str(appr)==u and (str(app)!=u or admin):
-            action=f'''<form method="post" action="/apply/commute/{rid}/decision"><input type="hidden" name="csrf" value="{h(csrf(req))}"><label>コメント<textarea name="comment"></textarea></label><button name="decision" value="APPROVED">承認</button><button name="decision" value="REJECTED">却下</button></form>'''
+            action=render_decision_form(
+                action=f'/apply/commute/{rid}/decision',
+                csrf_field='csrf',
+                csrf_value=csrf(req),
+                comment_label='コメント',
+                comment_maxlength=None,
+            )
         cards.append(f'<div class="card"><h3>申請番号 {rid} / {h(status)}</h3><p>申請者：{h(app)} / 承認者：{h(appr)}</p><p>{h(residence)} / {h(why)} / {h(amount)}円</p>{action}</div>')
     return HTMLResponse(layout('通勤定期代変更届・承認一覧',''.join(cards) or '申請はありません'))
 @router.post('/apply/commute/{rid}/decision')

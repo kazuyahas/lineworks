@@ -15,6 +15,7 @@ from itsdangerous import TimestampSigner
 os.environ.setdefault('SESSION_SECRET', 'route-test-only-not-for-production')
 SESSION_SECRET = os.environ['SESSION_SECRET']
 
+from app.approval_html import render_decision_form
 from app.main import app
 from app.routers import application_approvals, commute_workflow, late_early_workflow
 
@@ -1034,3 +1035,71 @@ def test_common_approval_undo_invalid_csrf_is_forbidden(client, monkeypatch):
 
     assert response.status_code == 403
     assert connection.queries == []
+
+
+@pytest.mark.parametrize(
+    ('options', 'expected'),
+    [
+        (
+            {
+                'action': (
+                    '/apply/approvals/commute/123/decision?source=unit&mode=test'
+                ),
+                'csrf_field': 'csrf_token',
+                'csrf_value': 'token&"<',
+                'comment_label': 'コメント',
+                'comment_maxlength': 2000,
+                'actions_class': 'actions',
+                'approve_button_class': 'btn primary',
+                'reject_button_class': 'btn secondary',
+                'confirm': True,
+            },
+            '<form method="post" action="/apply/approvals/commute/123/decision'
+            '?source=unit&amp;mode=test" onsubmit="return confirm(\'確定しますか？\')">'
+            '<input type="hidden" name="csrf_token" value="token&amp;&quot;&lt;">'
+            '<label>コメント<textarea name="comment" maxlength="2000"></textarea>'
+            '</label><div class="actions"><button class="btn primary" '
+            'name="decision" value="APPROVED">承認</button><button '
+            'class="btn secondary" name="decision" value="REJECTED">却下</button>'
+            '</div></form>',
+        ),
+        (
+            {
+                'action': '/apply/commute/123/decision',
+                'csrf_field': 'csrf',
+                'csrf_value': CSRF_VALUE,
+                'comment_label': 'コメント',
+                'comment_maxlength': None,
+            },
+            '<form method="post" action="/apply/commute/123/decision">'
+            '<input type="hidden" name="csrf" value="valid-csrf-token">'
+            '<label>コメント<textarea name="comment"></textarea></label>'
+            '<button name="decision" value="APPROVED">承認</button>'
+            '<button name="decision" value="REJECTED">却下</button></form>',
+        ),
+        (
+            {
+                'action': '/apply/late-early/123/decision',
+                'csrf_field': 'csrf',
+                'csrf_value': CSRF_VALUE,
+                'comment_label': '承認・却下コメント',
+                'comment_maxlength': 1000,
+                'form_class': 'late-form',
+                'actions_class': 'actions',
+                'approve_button_class': 'btn primary',
+                'reject_button_class': 'btn secondary',
+            },
+            '<form class="late-form" method="post" '
+            'action="/apply/late-early/123/decision">'
+            '<input type="hidden" name="csrf" value="valid-csrf-token">'
+            '<label>承認・却下コメント<textarea name="comment" maxlength="1000">'
+            '</textarea></label><div class="actions"><button class="btn primary" '
+            'name="decision" value="APPROVED">承認</button><button '
+            'class="btn secondary" name="decision" value="REJECTED">却下</button>'
+            '</div></form>',
+        ),
+    ],
+    ids=['common', 'commute', 'late-early'],
+)
+def test_decision_form_renderer_preserves_existing_html(options, expected):
+    assert render_decision_form(**options) == expected
