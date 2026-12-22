@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from app.core.database import connect
+from app.routers.self_approval_policy import validate_self_approver, validate_self_decision
 
 router = APIRouter()
 TYPES = {'late': '遅刻', 'early': '早退'}
@@ -110,6 +111,7 @@ async def submit(request: Request):
     with db() as conn:
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(data[0],)).fetchone():
             raise HTTPException(422, '承認者が不正です')
+        validate_self_approver(conn, uid, data[0])
         rid = conn.execute('''INSERT INTO late_early_requests(applicant_user_id,approver_user_id,approval_deadline,target_date,request_type,scheduled_time,actual_time,reason) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING request_id''',(uid,*data)).fetchone()['request_id']
         conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,new_status) VALUES(%s,%s,'CREATE','PENDING')",(rid,uid))
     return RedirectResponse(f'/apply/late-early/complete?request_id={rid}',status_code=303)
@@ -141,6 +143,7 @@ async def edit_save(request:Request,request_id:int):
     with db() as conn:
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(data[0],)).fetchone():
             raise HTTPException(422, '承認者が不正です')
+        validate_self_approver(conn, uid, data[0])
         row=conn.execute("""UPDATE late_early_requests SET approver_user_id=%s,approval_deadline=%s,target_date=%s,request_type=%s,scheduled_time=%s,actual_time=%s,reason=%s,updated_at=now() WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id""",(*data,request_id,uid)).fetchone()
         if not row:
             raise HTTPException(409,'申請中のみ編集できます')
@@ -186,6 +189,10 @@ async def decision(request:Request,request_id:int):
     if len(comment)>1000:
         raise HTTPException(422,'コメントが長すぎます')
     with db() as conn:
+        eligible=conn.execute("SELECT 1 FROM late_early_requests WHERE request_id=%s AND approver_user_id=%s AND status='PENDING'",(request_id,uid)).fetchone()
+        if not eligible:
+            raise HTTPException(409,'担当承認者の申請中データのみ処理できます')
+        validate_self_decision(conn,'late_early',request_id,uid)
         row=conn.execute("UPDATE late_early_requests SET status=%s,decision_comment=%s,decided_at=now(),updated_at=now() WHERE request_id=%s AND approver_user_id=%s AND status='PENDING' RETURNING request_id",(status,comment,request_id,uid)).fetchone()
         if not row:
             raise HTTPException(409,'担当承認者の申請中データのみ処理できます')
