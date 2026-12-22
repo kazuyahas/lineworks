@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 import psycopg
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from app.core.database import connect
 from app.routers.self_approval_policy import validate_self_approver
 
 router = APIRouter()
@@ -45,7 +46,7 @@ def submit_address(
     if not url:
         raise HTTPException(503, 'DATABASE_URLが未設定です')
     try:
-        with psycopg.connect(url, connect_timeout=10) as conn:
+        with connect(url, connect_timeout=10) as conn:
             # 申請者本人を承認者にできるのはworkflow_admins登録者のみ。
             validate_self_approver(conn, user, approver_id)
             if not conn.execute(
