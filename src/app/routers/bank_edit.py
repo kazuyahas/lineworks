@@ -8,6 +8,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import RedirectResponse
 from . import bank_submit as common
+from .self_approval_policy import validate_self_approver
 
 router=APIRouter()
 
@@ -84,6 +85,7 @@ async def edit_save(request:Request,request_id:int):
         raise HTTPException(422,'銀行コード・支店コード・口座番号を確認してください')
     with common.db() as conn:
         row=owned(conn,request_id,uid,lock=True)
+        validate_self_approver(conn,uid,appr)
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(appr,)).fetchone():
             raise HTTPException(422,'承認者が不正です')
         data=decrypt(row[5])

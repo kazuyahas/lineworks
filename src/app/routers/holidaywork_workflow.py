@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from app.core.database import connect
+from app.routers.self_approval_policy import validate_self_approver
 
 router = APIRouter()
 def h(value): return escape('' if value is None else str(value), quote=True)
@@ -88,6 +89,9 @@ def save(req:Request,request_id:int,csrf_token:str=Form(...),approver_id:str=For
     check(req,csrf_token)
     values=validate(approval_deadline,holiday_work_date,start_time,end_time,break_minutes,substitute_holiday,holiday_work_detail,holiday_work_reason)
     with db() as conn:
+        editable=conn.execute("SELECT request_id FROM holidaywork_requests WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' FOR UPDATE",(request_id,uid)).fetchone()
+        if not editable:raise HTTPException(409,'申請中の本人の届出のみ編集できます')
+        validate_self_approver(conn,uid,approver_id)
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(approver_id,)).fetchone():raise HTTPException(422,'承認者が不正です')
         row=conn.execute("UPDATE holidaywork_requests SET approver_user_id=%s,approval_deadline=%s,holiday_work_date=%s,start_time=%s,end_time=%s,break_minutes=%s,substitute_holiday=%s,holiday_work_detail=%s,holiday_work_reason=%s,updated_at=CURRENT_TIMESTAMP WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id",(approver_id,*values,request_id,uid)).fetchone()
         if not row:raise HTTPException(409,'申請中の本人の届出のみ編集できます')
