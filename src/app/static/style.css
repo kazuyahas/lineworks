@@ -1,6 +1,10 @@
 /* ========================================
    共通設定
 ======================================== */
+:root {
+    --form-title-blue: #2361a9;
+    --form-title-ink: #1d2939;
+}
 
 * {
     box-sizing: border-box;
@@ -8,22 +12,28 @@
 
 html {
     font-size: 16px;
+    width: 100%;
+    min-width: 0;
 }
 
 body {
+    width: 100%;
+    min-width: 0;
     margin: 0;
     background: #f3f6fb;
     color: #1d2939;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     line-height: 1.6;
+    overflow-wrap: break-word;
 }
 
 /* ========================================
    ページ全体
 ======================================== */
-
 .page {
+    width: 100%;
     max-width: 720px;
+    min-width: 0;
     margin: 0 auto;
     padding: 24px 16px 48px;
 }
@@ -31,7 +41,6 @@ body {
 /* ========================================
    ヘッダー
 ======================================== */
-
 .header {
     margin-bottom: 20px;
 }
@@ -57,8 +66,8 @@ p.sub {
 /* ========================================
    カード
 ======================================== */
-
 .card {
+    min-width: 0;
     background: #fff;
     border: 1px solid #e4eaf2;
     border-radius: 18px;
@@ -69,7 +78,6 @@ p.sub {
 /* ========================================
    申請メニュー
 ======================================== */
-
 .menu {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -81,17 +89,13 @@ p.sub {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-
     min-height: 82px;
     padding: 15px;
-
     text-decoration: none;
     color: #1b3558;
     background: #fff;
-
     border: 1px solid #dbe5f1;
     border-radius: 14px;
-
     font-weight: 700;
     overflow-wrap: anywhere;
 }
@@ -111,8 +115,8 @@ p.sub {
 /* ========================================
    入力フォーム
 ======================================== */
-
 .field {
+    min-width: 0;
     margin-bottom: 20px;
 }
 
@@ -132,15 +136,11 @@ p.sub {
     width: 100%;
     min-width: 0;
     max-width: 100%;
-
     padding: 12px 13px;
-
     border: 1px solid #cbd5e1;
     border-radius: 10px;
-
     background: #fff;
     color: #1d2939;
-
     font: inherit;
     font-size: 16px;
 }
@@ -148,8 +148,6 @@ p.sub {
 .field textarea {
     resize: vertical;
 }
-
-/* 入力欄のフォーカス */
 
 .field input:focus,
 .field textarea:focus {
@@ -160,7 +158,6 @@ p.sub {
 /* ========================================
    ラジオボタン・選択項目
 ======================================== */
-
 .choices {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -171,12 +168,9 @@ p.sub {
     display: flex;
     align-items: center;
     gap: 10px;
-
     padding: 11px 12px;
-
     border: 1px solid #d8e2ef;
     border-radius: 10px;
-
     min-height: 48px;
     font-weight: 500;
     cursor: pointer;
@@ -192,20 +186,16 @@ p.sub {
 /* ========================================
    セクション見出し
 ======================================== */
-
 .section-title {
     font-size: 17px;
-
     margin: 28px 0 16px;
     padding-bottom: 8px;
-
     border-bottom: 1px solid #e3eaf3;
 }
 
 /* ========================================
    ボタン
 ======================================== */
-
 .actions {
     display: grid;
     gap: 12px;
@@ -216,25 +206,17 @@ p.sub {
     display: flex;
     align-items: center;
     justify-content: center;
-
     min-height: 48px;
     width: 100%;
-
     padding: 12px 16px;
-
     border: 0;
     border-radius: 11px;
-
     font: inherit;
     font-weight: 700;
-
     text-align: center;
     text-decoration: none;
-
     cursor: pointer;
 }
-
-/* メインボタン */
 
 .primary {
     background: #1769c2;
@@ -245,8 +227,6 @@ p.sub {
     background: #10569e;
 }
 
-/* サブボタン */
-
 .secondary {
     background: #eaf1f9;
     color: #1d4b7b;
@@ -256,18 +236,20 @@ p.sub {
     background: #dce9f7;
 }
 
-/* ボタンのフォーカス */
-
 .btn:focus-visible,
 .menu-link:focus-visible {
     outline: 3px solid #80baff;
     outline-offset: 2px;
 }
 
+.btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 /* ========================================
    補足表示
 ======================================== */
-
 .note {
     font-size: 13px;
     color: #667085;
@@ -279,17 +261,117 @@ p.sub {
 }
 
 /* ========================================
-   スマートフォン対応
-   画面幅480px以下
+   旧形式の申請フォーム
 ======================================== */
+.legacy-form .field {
+    margin-bottom: 20px;
+}
 
+.legacy-form .field > label,
+.legacy-form .radio-title {
+    display: block;
+    font-weight: 700;
+    font-size: 15px;
+    margin-bottom: 7px;
+}
+
+.legacy-form input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]),
+.legacy-form select,
+.legacy-form textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 12px 13px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #fff;
+    color: #1d2939;
+    font: inherit;
+    font-size: 16px;
+}
+
+.legacy-form textarea {
+    resize: vertical;
+}
+
+.legacy-form input:focus-visible,
+.legacy-form textarea:focus-visible,
+.legacy-form select:focus-visible {
+    outline: 3px solid #bfdbfe;
+    border-color: #2470cb;
+}
+
+.legacy-form .radio-vertical {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.legacy-form .radio-vertical label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid #d8e2ef;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.legacy-form input[type="radio"],
+.legacy-form input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+    flex: none;
+    accent-color: #1769c2;
+}
+
+/* ========================================
+   全申請画面タイトル統一
+======================================== */
+main .unified-form-header,
+main > .header {
+    margin: 0 0 20px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
+main .unified-form-header .eyebrow,
+main > .header .eyebrow {
+    display: block;
+    color: var(--form-title-blue) !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em !important;
+    line-height: 1.6 !important;
+    margin: 0 !important;
+}
+
+main .unified-form-header h1,
+main > .header h1 {
+    color: var(--form-title-ink) !important;
+    font-family: inherit !important;
+    font-size: clamp(23px, 5vw, 30px) !important;
+    font-weight: 700 !important;
+    line-height: 1.35 !important;
+    margin: 4px 0 6px !important;
+}
+
+main .card {
+    min-width: 0;
+}
+
+/* ========================================
+   スマートフォン対応
+======================================== */
 @media (max-width: 480px) {
-
     .page {
         padding: 18px 12px 36px;
     }
-
-    /* メニューを1列にする */
 
     .menu {
         grid-template-columns: 1fr;
@@ -299,43 +381,41 @@ p.sub {
         min-height: 64px;
     }
 
-    /* 選択項目を縦並びにする */
-
     .choices {
         grid-template-columns: 1fr;
     }
 
     .card {
         border-radius: 14px;
+        padding: 18px 14px;
+    }
+
+    .legacy-form .radio-vertical {
+        grid-template-columns: 1fr;
+    }
+
+    main .unified-form-header,
+    main > .header {
+        margin-bottom: 18px !important;
+    }
+}
+
+@media (min-width: 700px) {
+    .actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .actions > :first-child:last-child {
+        grid-column: 1 / -1;
     }
 }
 
 /* ========================================
    アニメーション設定
 ======================================== */
-
 @media (prefers-reduced-motion: no-preference) {
-
     .btn,
     .menu-link {
-        transition:
-            background 0.15s,
-            border-color 0.15s;
+        transition: background 0.15s, border-color 0.15s;
     }
 }
-/* 旧形式の申請フォームも統一表示 */
-html, body { width:100%; min-width:0; }
-body { overflow-wrap:break-word; }
-.page, .card, .field { min-width:0; }
-.legacy-form .field { margin-bottom:20px; }
-.legacy-form .field > label, .legacy-form .radio-title { display:block; font-weight:700; font-size:15px; margin-bottom:7px; }
-.legacy-form input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]),
-.legacy-form select, .legacy-form textarea { display:block; width:100%; min-width:0; max-width:100%; padding:12px 13px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:#1d2939; font:inherit; font-size:16px; }
-.legacy-form textarea { resize:vertical; }
-.legacy-form input:focus-visible, .legacy-form textarea:focus-visible, .legacy-form select:focus-visible { outline:3px solid #bfdbfe; border-color:#2470cb; }
-.legacy-form .radio-vertical { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
-.legacy-form .radio-vertical label { display:flex; align-items:center; gap:9px; min-width:0; padding:11px 12px; border:1px solid #d8e2ef; border-radius:10px; cursor:pointer; }
-.legacy-form input[type="radio"], .legacy-form input[type="checkbox"] { width:19px; height:19px; flex:none; accent-color:#1769c2; }
-.btn:disabled { opacity:.55; cursor:not-allowed; }
-@media(min-width:700px) { .actions { grid-template-columns:repeat(2,minmax(0,1fr)); } .actions > :first-child:last-child { grid-column:1/-1; } }
-@media(max-width:480px) { .legacy-form .radio-vertical { grid-template-columns:1fr; } .page { width:100%; } .card { padding:18px 14px; } }
