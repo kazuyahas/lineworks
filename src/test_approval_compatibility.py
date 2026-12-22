@@ -67,11 +67,15 @@ ENDPOINTS = (
 
 
 class FakeCursor:
-    def __init__(self, row=None):
+    def __init__(self, row=None, rows=()):
         self.row = row
+        self.rows = list(rows)
 
     def fetchone(self):
         return self.row
+
+    def fetchall(self):
+        return self.rows
 
 
 class FakeConnection:
@@ -81,15 +85,21 @@ class FakeConnection:
         applicant_id='applicant',
         assigned_id='approver',
         admin=False,
+        approver_record=True,
+        approver_active=True,
         request_exists=True,
         status='PENDING',
+        approval_rows=(),
     ):
         self.actor_id = actor_id
         self.applicant_id = applicant_id
         self.assigned_id = assigned_id
         self.admin = admin
+        self.approver_record = approver_record
+        self.approver_active = approver_active
         self.request_exists = request_exists
         self.status = status
+        self.approval_rows = list(approval_rows)
         self.queries = []
         self.update_queries = []
         self.update_attempts = 0
@@ -102,10 +112,16 @@ class FakeConnection:
         self.queries.append((normalized, params))
 
         if 'FROM workflow_approvers' in normalized:
-            return FakeCursor({'user_id': self.actor_id})
+            exists = self.approver_record
+            if 'is_active=TRUE' in normalized:
+                exists = exists and self.approver_active
+            return FakeCursor({'user_id': self.actor_id} if exists else None)
 
         if 'FROM workflow_admins' in normalized:
             return FakeCursor({'user_id': self.actor_id} if self.admin else None)
+
+        if normalized.startswith('SELECT r.*,u.display_name applicant_name'):
+            return FakeCursor(rows=self.approval_rows)
 
         if normalized.startswith('SELECT applicant_user_id FROM '):
             if not self.request_exists:
@@ -185,6 +201,36 @@ def post_decision(
             'comment': 'test comment',
         },
         headers=session_headers(actor_id, endpoint.csrf_session_key),
+    )
+
+
+def late_early_approval_row(
+    applicant_id='applicant',
+    assigned_id='approver',
+):
+    return {
+        'request_id': REQUEST_ID,
+        'request_type': 'late',
+        'applicant_user_id': applicant_id,
+        'applicant_name': '申請者',
+        'approver_user_id': assigned_id,
+        'approver_name': '承認者',
+        'target_date': '2026-12-22',
+        'scheduled_time': '09:00',
+        'actual_time': '09:30',
+        'reason': 'test',
+    }
+
+
+def get_late_early_approvals(client, monkeypatch, connection, actor_id):
+    monkeypatch.setattr(
+        late_early_workflow,
+        'db',
+        lambda: fake_connection(connection),
+    )
+    return client.get(
+        '/apply/late-early/approvals',
+        headers=session_headers(actor_id, 'late_early_csrf'),
     )
 
 
@@ -412,3 +458,129 @@ def test_repeated_decision_does_not_duplicate_history(
     assert connection.status == 'APPROVED'
     assert connection.successful_updates == 1
     assert len(connection.history) == 1
+
+
+@pytest.mark.parametrize(
+    ('approver_record', 'approver_active'),
+    [(True, False), (False, False)],
+    ids=['inactive', 'missing'],
+)
+def test_late_early_approval_list_requires_active_approver(
+    approver_record, approver_active, client, monkeypatch
+):
+    connection = FakeConnection(
+        approver_record=approver_record,
+        approver_active=approver_active,
+    )
+
+    response = get_late_early_approvals(
+        client,
+        monkeypatch,
+        connection,
+        actor_id='approver',
+    )
+
+    assert response.status_code == 403
+    assert not any(
+        query.startswith('SELECT r.*,u.display_name applicant_name')
+        for query, _ in connection.queries
+    )
+
+
+@pytest.mark.parametrize(
+    ('approver_record', 'approver_active'),
+    [(True, False), (False, False)],
+    ids=['inactive', 'missing'],
+)
+def test_late_early_decision_requires_active_approver(
+    approver_record, approver_active, client, monkeypatch
+):
+    endpoint = next(item for item in ENDPOINTS if item.name == 'late_early')
+    connection = FakeConnection(
+        approver_record=approver_record,
+        approver_active=approver_active,
+    )
+
+    response = post_decision(client, monkeypatch, endpoint, connection)
+
+    assert response.status_code == 403
+    assert not any(
+        'FROM late_early_requests' in query for query, _ in connection.queries
+    )
+    assert connection.update_attempts == 0
+    assert connection.history == []
+
+
+def test_late_early_non_admin_self_has_no_decision_buttons(client, monkeypatch):
+    connection = FakeConnection(
+        actor_id='applicant',
+        applicant_id='applicant',
+        assigned_id='applicant',
+        approval_rows=[late_early_approval_row('applicant', 'applicant')],
+    )
+
+    response = get_late_early_approvals(
+        client,
+        monkeypatch,
+        connection,
+        actor_id='applicant',
+    )
+
+    assert response.status_code == 200
+    assert f'action="/apply/late-early/{REQUEST_ID}/decision"' not in response.text
+
+
+def test_late_early_admin_self_has_decision_buttons_and_can_approve(
+    client, monkeypatch
+):
+    connection = FakeConnection(
+        actor_id='applicant',
+        applicant_id='applicant',
+        assigned_id='applicant',
+        admin=True,
+        approval_rows=[late_early_approval_row('applicant', 'applicant')],
+    )
+
+    response = get_late_early_approvals(
+        client,
+        monkeypatch,
+        connection,
+        actor_id='applicant',
+    )
+
+    assert response.status_code == 200
+    assert f'action="/apply/late-early/{REQUEST_ID}/decision"' in response.text
+
+    decision_response = post_decision(
+        client,
+        monkeypatch,
+        next(item for item in ENDPOINTS if item.name == 'late_early'),
+        connection,
+        actor_id='applicant',
+    )
+
+    assert decision_response.status_code == 303
+    assert connection.status == 'APPROVED'
+    assert len(connection.history) == 1
+
+
+def test_late_early_admin_has_no_buttons_for_unassigned_request(
+    client, monkeypatch
+):
+    connection = FakeConnection(
+        actor_id='admin',
+        applicant_id='applicant',
+        assigned_id='other-approver',
+        admin=True,
+        approval_rows=[late_early_approval_row('applicant', 'other-approver')],
+    )
+
+    response = get_late_early_approvals(
+        client,
+        monkeypatch,
+        connection,
+        actor_id='admin',
+    )
+
+    assert response.status_code == 200
+    assert f'action="/apply/late-early/{REQUEST_ID}/decision"' not in response.text

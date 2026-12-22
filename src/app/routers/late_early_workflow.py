@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from app.core.database import connect
-from app.routers.self_approval_policy import validate_self_approver, validate_self_decision
+from app.routers.self_approval_policy import is_admin, validate_self_approver, validate_self_decision
 
 router = APIRouter()
 TYPES = {'late': '遅刻', 'early': '早退'}
@@ -166,13 +166,14 @@ async def withdraw(request:Request,request_id:int):
 def approvals(request:Request):
     uid=user(request)
     with db() as conn:
-        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(uid,)).fetchone():
+        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s AND is_active=TRUE',(uid,)).fetchone():
             raise HTTPException(403,'承認者のみ閲覧できます')
         rows=conn.execute("""SELECT r.*,u.display_name applicant_name,a.display_name approver_name FROM late_early_requests r LEFT JOIN workflow_users u ON u.user_id=r.applicant_user_id LEFT JOIN workflow_approvers a ON a.user_id=r.approver_user_id WHERE r.status='PENDING' ORDER BY r.applied_at DESC LIMIT 100""").fetchall()
+        admin=is_admin(conn,uid)
     cards=[]
     for r in rows:
         act=''
-        if r['approver_user_id']==uid:
+        if str(r['approver_user_id'])==uid and (str(r['applicant_user_id'])!=uid or admin):
             act=f'''<form method="post" action="/apply/late-early/{r['request_id']}/decision"><input type="hidden" name="csrf" value="{h(csrf(request))}"><label>承認・却下コメント<textarea name="comment" maxlength="1000"></textarea></label><div class="actions"><button class="btn primary" name="decision" value="APPROVED">承認</button><button class="btn secondary" name="decision" value="REJECTED">却下</button></div></form>'''
         cards.append(f'''<article class="card"><h2>{h(TYPES[r['request_type']])}届　#{r['request_id']}</h2><p>申請者：{h(r['applicant_name'] or r['applicant_user_id'])}　承認者：{h(r['approver_name'] or r['approver_user_id'])}</p><p>対象日：{h(r['target_date'])}　所定：{str(r['scheduled_time'])[:5]}　実際：{str(r['actual_time'])[:5]}</p><p>理由：{h(r['reason'])}</p>{act}</article>''')
     return page('遅刻・早退届 承認待ち一覧',''.join(cards) or '<p>該当する申請はありません。</p>')
@@ -189,6 +190,8 @@ async def decision(request:Request,request_id:int):
     if len(comment)>1000:
         raise HTTPException(422,'コメントが長すぎます')
     with db() as conn:
+        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s AND is_active=TRUE',(uid,)).fetchone():
+            raise HTTPException(403,'有効な承認者のみ操作できます')
         eligible=conn.execute("SELECT 1 FROM late_early_requests WHERE request_id=%s AND approver_user_id=%s AND status='PENDING'",(request_id,uid)).fetchone()
         if not eligible:
             raise HTTPException(409,'担当承認者の申請中データのみ処理できます')
