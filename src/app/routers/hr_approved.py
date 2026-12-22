@@ -1,17 +1,14 @@
-"""総務部専用: 承認済み申請一覧と詳細。休日出勤申請対応版。"""
+"""総務部専用: 承認済み申請一覧と詳細。"""
 import os
 import json
 import html
 from datetime import date, datetime
-from decimal import Decimal
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse
 
 router = APIRouter()
-
-# 申請種類と対応するDBテーブル。テーブル名は固定値のみを使用する。
 KINDS = {
     'leave': ('休暇申請', 'leave_requests'),
     'address': ('住所変更申請', 'address_requests'),
@@ -106,16 +103,22 @@ def bank_decrypt(record):
     except Exception:
         record['口座情報'] = '復号できませんでした。管理者に確認してください'
 
+# 申請TOPへ戻るボタン（一覧・詳細で共通）
+def top_button():
+    return '<p class="nav-actions"><a class="top-link" href="/apply">申請TOPに戻る</a></p>'
+
 def render(title, body):
     style = '''body{font-family:Meiryo,system-ui;background:#f4f6fa;color:#203047}
     main{max-width:1350px;margin:30px auto}section{background:white;border-radius:12px;padding:22px;margin:16px 0}
     table{width:100%;border-collapse:collapse}th,td{padding:12px;border-bottom:1px solid #dde4ef;text-align:left;vertical-align:top}
     th{background:#eaf1fa;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:0}
-    select,button{padding:10px}button{background:#175cd3;color:white;border:0;border-radius:6px}a{color:#175cd3}'''
+    select,button{padding:10px}button{background:#175cd3;color:white;border:0;border-radius:6px}a{color:#175cd3}
+    .nav-actions{margin:24px 0}.top-link{display:block;padding:14px;background:#eaf1f9;color:#1d4b7b;
+    border-radius:11px;text-align:center;text-decoration:none;font-weight:700}
+    .top-link:hover,.top-link:focus-visible{background:#dce9f7}'''
     page = '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+style+'</style></head><body><main>'+body+'</main></body></html>'
     return HTMLResponse(page, headers={'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'})
 
-# 承認済み申請一覧: 申請種類で検索し、50件ずつ表示する。
 @router.get('/apply/hr/approved')
 def index(request: Request, kind: str = 'leave', page_no: int = Query(1, ge=1)):
     auth(request)
@@ -144,9 +147,8 @@ def index(request: Request, kind: str = 'leave', page_no: int = Query(1, ge=1)):
     body += '</table>'
     if page_no > 1: body += f'<a href="?kind={kind}&page_no={page_no-1}">前へ</a>　'
     if page_no*50 < count: body += f'<a href="?kind={kind}&page_no={page_no+1}">次へ</a>'
-    return render('承認済み申請一覧', body+'</section>')
+    return render('承認済み申請一覧', body+'</section>'+top_button())
 
-# 承認済み申請詳細: 申請種別ごとの全登録項目を日本語で表示する。
 @router.get('/apply/hr/approved/{kind}/{request_id}')
 def detail(request: Request, kind: str, request_id: int):
     auth(request)
@@ -166,4 +168,4 @@ def detail(request: Request, kind: str, request_id: int):
         if key in ('applicant_user_id', 'approver_user_id'):
             value = lookup.get(str(value)) or '氏名未登録'
         body += f'<tr><th>{esc(LABELS.get(key, key.replace("_", " ")))}</th><td><pre>{esc(display_value(key, value))}</pre></td></tr>'
-    return render('承認済み申請詳細', body+'</table></section>')
+    return render('承認済み申請詳細', body+'</table></section>'+top_button())

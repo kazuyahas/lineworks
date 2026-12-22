@@ -93,7 +93,7 @@ def bank_display_fields(rows, uid):
     for record in records:
         try:
             payload = json.loads(cipher.decrypt(record['account_payload_encrypted'].encode('ascii')).decode('utf-8'))
-            output[record['request_id']] = (str(payload.get('bank_name','')),str(payload.get('branch_name','')))
+            output[record['request_id']] = (str(payload.get('bank_name','')),str(payload.get('branch_code','')))
         except (InvalidToken,ValueError,TypeError,KeyError,UnicodeDecodeError,AttributeError) as exc:
             raise HTTPException(503,'銀行情報を表示できません。暗号化キーを確認してください') from exc
     return output
@@ -129,9 +129,9 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         elif typ=='late_early': fields=f'<dt>対象日</dt><dd>{h(r["target_date"])}</dd><dt>届出内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='holidaywork': fields=f'<dt>休日出勤日</dt><dd>{h(r["target_date"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='bank':
-            bank_name,branch_name=bank_info.get(rid,('',''))
+            bank_name,branch_code=bank_info.get(rid,('',''))
             targets={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
-            fields=f'<dt>変更適用日</dt><dd>{h(r["target_date"])}</dd><dt>振込対象</dt><dd>{h(targets.get(r["subtype"],r["subtype"]))}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd><dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店名</dt><dd>{h(branch_name)}</dd>'
+            fields=f'<dt>変更適用日</dt><dd>{h(r["target_date"])}</dd><dt>振込対象</dt><dd>{h(targets.get(r["subtype"],r["subtype"]))}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd><dt>銀行名</dt><dd>{h(bank_name)}</dd><dt>支店番号</dt><dd>{h(branch_code)}</dd>'
         else: fields=f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd><dt>通勤経路</dt><dd>{commute_route_html(r["segments"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         actions=''
         if state=='PENDING':
@@ -153,6 +153,19 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
     pager=f'<p>検索結果：{total}件 / {page}ページ目（全{pages}ページ）</p>'
     if page>1: pager+=f'<a class="btn secondary" href="{h(link(page-1))}">前へ</a>'
     if page<pages: pager+=f'<a class="btn secondary" href="{h(link(page+1))}">次へ</a>'
+    create_routes = {
+        'leave': '/apply/leave',
+        'address': '/apply/address',
+        'name': '/apply/name-change',
+        'commute': '/apply/commute',
+        'bank': '/apply/bank',
+        'late_early': '/apply/late-early',
+        'holidaywork': '/apply/holidaywork',
+    }
+    create_kind = kind if kind in create_routes else 'leave'
+    create_url = create_routes[create_kind]
+    create_label = ('新しく休暇申請する' if create_kind == 'leave'
+                    else f'新しく{KIND[create_kind]}を申請する')
     html=f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>自分の申請一覧</title><link rel="stylesheet" href="/static/style.css"><style>
     .filters{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}}.filters label{{font-weight:700;display:block}}.filters select{{display:block;width:100%;margin-top:7px;padding:11px;border:1px solid #aab9c9;border-radius:9px;background:#fff}}
     .request-list{{display:grid;gap:14px;margin-top:18px}}.request-card{{padding:17px;background:#fff;border:1px solid #dbe5f1;border-radius:14px;overflow-wrap:anywhere}}
@@ -161,5 +174,5 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
     .badge{{display:inline-block;padding:5px 12px;border-radius:20px;font-weight:700;background:#dbeafe;color:#1d4ed8}}
     .badge.status-approved{{background:#dcfce7;color:#166534}}.badge.status-rejected{{background:#fee2e2;color:#b91c1c}}.badge.status-withdrawn{{background:#fff;color:#111827}}
     .request-card dl{{display:grid;grid-template-columns:110px minmax(0,1fr);gap:9px;margin:16px 0}}.request-card dt{{color:#64748b}}.request-card dd{{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}}.request-card .actions{{display:flex;gap:10px;flex-wrap:wrap;align-items:center}}.route-segment{{background:#f6f9fe;border:1px solid #dbe7f6;border-radius:11px;padding:12px;margin:6px 0}}.empty{{padding:25px;text-align:center;background:#fff;border-radius:12px}}@media(max-width:480px){{.request-card dl{{grid-template-columns:1fr;gap:4px}}.request-card dd{{margin-bottom:8px}}}}
-    </style></head><body><main class="page"><header class="header"><h1>自分の申請一覧</h1></header><section class="card"><form action="/apply/my" method="get"><div class="filters">{filters}</div><div class="actions"><button class="btn primary">検索</button><a class="btn secondary" href="/apply/my">条件をリセット</a></div></form></section><div class="request-list">{''.join(cards) or '<p class="empty">条件に一致する申請はありません。</p>'}</div><nav>{pager}</nav><div class="actions"><a class="btn primary" href="/apply/leave">新しく休暇申請する</a><a class="btn secondary" href="/apply">申請メニューへ戻る</a></div></main><script>(function(){{const kind=document.querySelector('select[name="kind"]');const leave=document.querySelector('select[name="leave_type"]');const box=document.getElementById('leave-type-field');function update(){{const show=kind.value==='leave';box.hidden=!show;box.style.display=show?'':'none';leave.disabled=!show;if(!show)leave.value='all';}}kind.addEventListener('change',update);update();}})();</script></body></html>'''
+    </style></head><body><main class="page"><header class="header"><h1>自分の申請一覧</h1></header><section class="card"><form action="/apply/my" method="get"><div class="filters">{filters}</div><div class="actions"><button class="btn primary">検索</button><a class="btn secondary" href="/apply/my">条件をリセット</a></div></form></section><div class="request-list">{''.join(cards) or '<p class="empty">条件に一致する申請はありません。</p>'}</div><nav>{pager}</nav><div class="actions"><a class="btn primary" href="{h(create_url)}">{h(create_label)}</a><a class="btn secondary" href="/apply">申請メニューへ戻る</a></div></main><script>(function(){{const kind=document.querySelector('select[name="kind"]');const leave=document.querySelector('select[name="leave_type"]');const box=document.getElementById('leave-type-field');function update(){{const show=kind.value==='leave';box.hidden=!show;box.style.display=show?'':'none';leave.disabled=!show;if(!show)leave.value='all';}}kind.addEventListener('change',update);update();}})();</script></body></html>'''
     return HTMLResponse(html,headers={'Cache-Control':'no-store'})
