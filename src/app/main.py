@@ -1,5 +1,8 @@
 """LINE WORKS 社内申請ワークフロー FastAPI エントリーポイント。"""
+import asyncio
 import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
@@ -14,9 +17,27 @@ from app.routers import late_early_workflow, holidaywork_workflow, hr_approved
 from app.routers import approver_maintenance, apply_menu_admin, default_approvers, default_admin_page
 from app.routers import hr_admin_access  # noqa: F401
 from app.default_script_middleware import DefaultApproverScriptMiddleware
-from app.services.auth import get_access_token
+from app.services.auth import get_access_token_with_expiry, start_token_refresh
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    credential = await asyncio.to_thread(get_access_token_with_expiry)
+    app.state.bot_access_token = credential
+    app.state.access_token = credential.value
+    refresh_task = await start_token_refresh(app)
+    app.state.token_refresh_task = refresh_task
+    try:
+        yield
+    finally:
+        refresh_task.cancel()
+        try:
+            await refresh_task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ['SESSION_SECRET'],
@@ -27,10 +48,6 @@ app.add_middleware(
 )
 app.add_middleware(DefaultApproverScriptMiddleware)
 app.mount('/static', StaticFiles(directory='app/static'), name='static')
-
-@app.on_event('startup')
-async def startup_event():
-    app.state.access_token = get_access_token()
 
 # 1. 認証・管理・共通 API
 for router in (admin_menu.router, admin_users.router, approvers_api.router,

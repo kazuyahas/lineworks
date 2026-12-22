@@ -16,7 +16,12 @@ def register_persistent_menu(menu_data: dict, token: str):
         "Authorization": f"Bearer {token}"
     }
 
-    resp = requests.post(url, headers=headers, data=json.dumps(menu_data))
+    resp = requests.post(
+        url,
+        headers=headers,
+        data=json.dumps(menu_data),
+        timeout=10,
+    )
     return resp.status_code, resp.text
 
 def start_work_persistent_menu(menu_data: dict, token: str):
@@ -28,6 +33,11 @@ def start_work_persistent_menu(menu_data: dict, token: str):
         "Authorization": f"Bearer {token}"
     }
 
-    resp = requests.post(url, headers=headers, data=json.dumps(menu_data))
+    resp = requests.post(
+        url,
+        headers=headers,
+        data=json.dumps(menu_data),
+        timeout=10,
+    )
     return resp.status_code, resp.text
 
