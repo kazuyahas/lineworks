@@ -5,7 +5,7 @@ from html import escape
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Form
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 
 router = APIRouter()
 
@@ -27,36 +27,6 @@ def require_admin(request):
     return str(uid)
 
 def h(value): return escape(str(value if value is not None else ''), quote=True)
-
-@router.get('/apply/admin/approvers', response_class=HTMLResponse)
-def maintenance(request: Request):
-    require_admin(request)
-    csrf = request.session.get('approver_maintenance_csrf')
-    if not csrf:
-        csrf = secrets.token_urlsafe(32)
-        request.session['approver_maintenance_csrf'] = csrf
-    try:
-        with db() as conn:
-            users = conn.execute('SELECT user_id,display_name FROM workflow_users ORDER BY display_name,user_id').fetchall()
-            approvers = conn.execute('SELECT user_id,display_name,is_active FROM workflow_approvers ORDER BY display_name,user_id').fetchall()
-    except psycopg.Error as exc:
-        raise HTTPException(503,'利用者・承認者一覧を取得できません') from exc
-    active = {str(row['user_id']) for row in approvers if row['is_active']}
-    left=[]
-    for row in users:
-        uid=str(row['user_id'])
-        button = '<span class="muted">登録済み</span>' if uid in active else action(uid,'add','追加',csrf)
-        left.append(f'<li><span>{h(row["display_name"])}<small>{h(uid)}</small></span>{button}</li>')
-    right=[]
-    for row in approvers:
-        uid=str(row['user_id'])
-        button=action(uid,'remove','削除',csrf) if row['is_active'] else action(uid,'add','再追加',csrf)
-        suffix='' if row['is_active'] else '（無効）'
-        right.append(f'<li><span>{h(row["display_name"])}{suffix}<small>{h(uid)}</small></span>{button}</li>')
-    html=f'''<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>承認者整備</title><link rel="stylesheet" href="/static/style.css"><style>
-    .columns{{display:grid;grid-template-columns:1fr 1fr;gap:18px}}.panel{{background:white;padding:18px;border-radius:14px;border:1px solid #dbe5f1;min-width:0}}.people{{list-style:none;padding:0;margin:0}}.people li{{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e5e7eb;padding:12px 0;overflow-wrap:anywhere}}.people small{{display:block;color:#64748b;font-size:.75rem}}.muted{{color:#64748b}}.people form{{flex-shrink:0}}@media(max-width:720px){{.columns{{grid-template-columns:1fr}}}}
-    </style></head><body><main class="page"><header class="header"><h1>承認者整備</h1><p>管理者専用：申請者から承認者を追加・解除します。</p></header><div class="columns"><section class="panel"><h2>申請者一覧（{len(users)}人）</h2><ul class="people">{''.join(left)}</ul></section><section class="panel"><h2>承認者一覧（{len(approvers)}人）</h2><ul class="people">{''.join(right)}</ul></section></div><div class="actions"><a class="btn secondary" href="/apply">申請メニューへ戻る</a></div></main></body></html>'''
-    return HTMLResponse(html,headers={'Cache-Control':'no-store'})
 
 def action(uid, operation, label, csrf):
     return (f'<form method="post" action="/apply/admin/approvers/{operation}" '
