@@ -120,6 +120,13 @@ def get_access_token_with_expiry() -> AccessToken:
     expires_in = payload.get('expires_in')
     if not isinstance(token, str) or not token.strip():
         raise TokenAcquisitionError('invalid_access_token')
+    if isinstance(expires_in, str):
+        if not expires_in.isascii() or not expires_in.isdigit():
+            raise TokenAcquisitionError('invalid_expires_in')
+        try:
+            expires_in = int(expires_in)
+        except ValueError:
+            raise TokenAcquisitionError('invalid_expires_in') from None
     if (
         isinstance(expires_in, bool)
         or not isinstance(expires_in, int)

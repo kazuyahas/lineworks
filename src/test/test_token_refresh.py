@@ -51,9 +51,12 @@ def token_environment(monkeypatch):
     )
 
 
-@pytest.mark.parametrize('expires_in', [3600, 86400])
+@pytest.mark.parametrize(
+    ('expires_in', 'expected_expires_in'),
+    [(3600, 3600), (86400, 86400), ('3600', 3600), ('86400', 86400)],
+)
 def test_access_token_response_parses_expiry_seconds(
-    monkeypatch, expires_in
+    monkeypatch, expires_in, expected_expires_in
 ):
     monkeypatch.setattr(auth, 'generate_jwt', lambda: 'test-assertion')
     calls = []
@@ -73,8 +76,13 @@ def test_access_token_response_parses_expiry_seconds(
     after = time.monotonic()
 
     assert credential.value == 'test-access-token'
-    assert credential.expires_in == expires_in
-    assert before + expires_in <= credential.expires_at <= after + expires_in
+    assert credential.expires_in == expected_expires_in
+    assert isinstance(credential.expires_in, int)
+    assert (
+        before + expected_expires_in
+        <= credential.expires_at
+        <= after + expected_expires_in
+    )
     assert len(calls) == 1
     assert calls[0][1]['timeout'] == auth.TOKEN_REQUEST_TIMEOUT_SECONDS
     assert calls[0][1]['data']['grant_type'] == (
@@ -101,10 +109,6 @@ def test_get_access_token_keeps_string_return_type(monkeypatch):
         {},
         {'access_token': 'token'},
         {'access_token': '', 'expires_in': 3600},
-        {'access_token': 'token', 'expires_in': 0},
-        {'access_token': 'token', 'expires_in': -1},
-        {'access_token': 'token', 'expires_in': True},
-        {'access_token': 'token', 'expires_in': '3600'},
     ],
 )
 def test_invalid_token_response_is_rejected(monkeypatch, payload):
@@ -120,8 +124,39 @@ def test_invalid_token_response_is_rejected(monkeypatch, payload):
 
 
 @pytest.mark.parametrize(
+    'expires_in',
+    [None, 0, -1, True, False, '', 'abc', '0', '-1', '3600.5', 3600.5],
+)
+def test_invalid_expires_in_is_rejected_with_specific_code(
+    monkeypatch, expires_in
+):
+    monkeypatch.setattr(auth, 'generate_jwt', lambda: 'test-assertion')
+    monkeypatch.setattr(
+        auth.requests,
+        'post',
+        lambda *_args, **_kwargs: FakeResponse(
+            payload={
+                'access_token': 'test-access-token',
+                'expires_in': expires_in,
+            }
+        ),
+    )
+
+    with pytest.raises(auth.TokenAcquisitionError) as error:
+        auth.get_access_token_with_expiry()
+
+    assert error.value.code == 'invalid_expires_in'
+
+
+@pytest.mark.parametrize(
     ('status_code', 'retryable'),
-    [(400, False), (401, False), (429, True), (503, True)],
+    [
+        (400, False),
+        (401, False),
+        (429, True),
+        (500, True),
+        (503, True),
+    ],
 )
 def test_token_http_errors_are_classified(
     monkeypatch, status_code, retryable
@@ -153,6 +188,27 @@ def test_token_timeout_is_retryable_and_sanitized(monkeypatch, caplog):
 
     assert error.value.retryable
     assert error.value.code == 'timeout'
+    assert 'test-client-secret' not in caplog.text
+    assert 'test-access-token' not in caplog.text
+
+
+def test_token_connection_error_is_retryable_and_sanitized(
+    monkeypatch, caplog
+):
+    monkeypatch.setattr(auth, 'generate_jwt', lambda: 'test-assertion')
+
+    def post(*_args, **_kwargs):
+        raise requests.ConnectionError(
+            'test-client-secret test-access-token'
+        )
+
+    monkeypatch.setattr(auth.requests, 'post', post)
+
+    with pytest.raises(auth.TokenAcquisitionError) as error:
+        auth.get_access_token_with_expiry()
+
+    assert error.value.retryable
+    assert error.value.code == 'connection_error'
     assert 'test-client-secret' not in caplog.text
     assert 'test-access-token' not in caplog.text
 
