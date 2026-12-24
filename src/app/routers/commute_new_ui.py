@@ -3,9 +3,9 @@ import os
 import secrets
 from datetime import date, timedelta
 from html import escape
-import psycopg
 from fastapi import APIRouter, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 KINDS = [('train1','新区間（電車１）'),('train2','新区間（電車２）'),('train3','新区間（電車３）'),('bus1','新区間（バス１）'),('vehicle','交通用具利用の場合')]
@@ -18,7 +18,7 @@ def commute_new(req:Request,address_request_id:int|None=Query(None,ge=1)):
     if not req.session.get('commute_csrf'): req.session['commute_csrf']=secrets.token_urlsafe(32)
     residence=''; change_date=date.today().isoformat(); change_reason=''
     if address_request_id is not None:
-        with psycopg.connect(os.environ['DATABASE_URL']) as conn:
+        with connect(os.environ['DATABASE_URL']) as conn:
             row=conn.execute('SELECT new_address,change_date FROM address_requests WHERE request_id=%s AND applicant_user_id=%s AND commute_change=TRUE',(address_request_id,str(user))).fetchone()
         if not row: raise HTTPException(404,'対象の住所変更申請が見つかりません')
         residence=row[0] or '';change_date=str(row[1] or change_date);change_reason='move'

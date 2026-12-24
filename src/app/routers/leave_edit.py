@@ -10,6 +10,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 from app.routers.self_approval_policy import is_admin, validate_self_approver
 
 router = APIRouter()
@@ -29,7 +30,7 @@ def db():
     url = os.getenv('DATABASE_URL')
     if not url:
         raise HTTPException(503, 'DATABASE_URLが未設定です')
-    return psycopg.connect(url, row_factory=dict_row, connect_timeout=10)
+    return connect(url, row_factory=dict_row, connect_timeout=10)
 
 
 def page(title, body):

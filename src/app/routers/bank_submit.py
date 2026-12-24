@@ -6,11 +6,10 @@ import secrets
 from datetime import date
 from calendar import monthrange
 from html import escape
-from datetime import datetime
 from cryptography.fernet import Fernet
-import psycopg
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 REASONS={'new':'新規登録','change':'口座変更','other':'その他'}
@@ -31,7 +30,7 @@ def key():
 def db():
     url=os.getenv('DATABASE_URL')
     if not url:raise HTTPException(503,'DATABASE_URLが未設定です')
-    return psycopg.connect(url,connect_timeout=10)
+    return connect(url,connect_timeout=10)
 
 def token(request):
     if not request.session.get('bank_csrf'):

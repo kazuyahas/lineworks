@@ -3,13 +3,15 @@
 """
 import os
 import secrets
-from datetime import date, datetime, time
+from datetime import date, time
 from calendar import monthrange
 from html import escape
-import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.approval_html import render_decision_form
+from app.core.database import connect
+from app.routers.self_approval_policy import is_admin, validate_self_approver, validate_self_decision
 
 router = APIRouter()
 TYPES = {'late': '遅刻', 'early': '早退'}
@@ -27,7 +29,7 @@ def db():
     url = os.getenv('DATABASE_URL')
     if not url:
         raise HTTPException(503, 'DATABASE_URLが設定されていません')
-    return psycopg.connect(url, row_factory=dict_row, connect_timeout=10)
+    return connect(url, row_factory=dict_row, connect_timeout=10)
 
 def csrf(request):
     if not request.session.get('late_early_csrf'):
@@ -110,6 +112,7 @@ async def submit(request: Request):
     with db() as conn:
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(data[0],)).fetchone():
             raise HTTPException(422, '承認者が不正です')
+        validate_self_approver(conn, uid, data[0])
         rid = conn.execute('''INSERT INTO late_early_requests(applicant_user_id,approver_user_id,approval_deadline,target_date,request_type,scheduled_time,actual_time,reason) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING request_id''',(uid,*data)).fetchone()['request_id']
         conn.execute("INSERT INTO late_early_request_history(request_id,actor_user_id,action,new_status) VALUES(%s,%s,'CREATE','PENDING')",(rid,uid))
     return RedirectResponse(f'/apply/late-early/complete?request_id={rid}',status_code=303)
@@ -141,6 +144,7 @@ async def edit_save(request:Request,request_id:int):
     with db() as conn:
         if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(data[0],)).fetchone():
             raise HTTPException(422, '承認者が不正です')
+        validate_self_approver(conn, uid, data[0])
         row=conn.execute("""UPDATE late_early_requests SET approver_user_id=%s,approval_deadline=%s,target_date=%s,request_type=%s,scheduled_time=%s,actual_time=%s,reason=%s,updated_at=now() WHERE request_id=%s AND applicant_user_id=%s AND status='PENDING' RETURNING request_id""",(*data,request_id,uid)).fetchone()
         if not row:
             raise HTTPException(409,'申請中のみ編集できます')
@@ -163,14 +167,25 @@ async def withdraw(request:Request,request_id:int):
 def approvals(request:Request):
     uid=user(request)
     with db() as conn:
-        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s',(uid,)).fetchone():
+        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s AND is_active=TRUE',(uid,)).fetchone():
             raise HTTPException(403,'承認者のみ閲覧できます')
         rows=conn.execute("""SELECT r.*,u.display_name applicant_name,a.display_name approver_name FROM late_early_requests r LEFT JOIN workflow_users u ON u.user_id=r.applicant_user_id LEFT JOIN workflow_approvers a ON a.user_id=r.approver_user_id WHERE r.status='PENDING' ORDER BY r.applied_at DESC LIMIT 100""").fetchall()
+        admin=is_admin(conn,uid)
     cards=[]
     for r in rows:
         act=''
-        if r['approver_user_id']==uid:
-            act=f'''<form method="post" action="/apply/late-early/{r['request_id']}/decision"><input type="hidden" name="csrf" value="{h(csrf(request))}"><label>承認・却下コメント<textarea name="comment" maxlength="1000"></textarea></label><div class="actions"><button class="btn primary" name="decision" value="APPROVED">承認</button><button class="btn secondary" name="decision" value="REJECTED">却下</button></div></form>'''
+        if str(r['approver_user_id'])==uid and (str(r['applicant_user_id'])!=uid or admin):
+            act=render_decision_form(
+                action=f'/apply/late-early/{r["request_id"]}/decision',
+                csrf_field='csrf',
+                csrf_value=csrf(request),
+                comment_label='承認・却下コメント',
+                comment_maxlength=1000,
+                form_class='late-form',
+                actions_class='actions',
+                approve_button_class='btn primary',
+                reject_button_class='btn secondary',
+            )
         cards.append(f'''<article class="card"><h2>{h(TYPES[r['request_type']])}届　#{r['request_id']}</h2><p>申請者：{h(r['applicant_name'] or r['applicant_user_id'])}　承認者：{h(r['approver_name'] or r['approver_user_id'])}</p><p>対象日：{h(r['target_date'])}　所定：{str(r['scheduled_time'])[:5]}　実際：{str(r['actual_time'])[:5]}</p><p>理由：{h(r['reason'])}</p>{act}</article>''')
     return page('遅刻・早退届 承認待ち一覧',''.join(cards) or '<p>該当する申請はありません。</p>')
 
@@ -186,6 +201,12 @@ async def decision(request:Request,request_id:int):
     if len(comment)>1000:
         raise HTTPException(422,'コメントが長すぎます')
     with db() as conn:
+        if not conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s AND is_active=TRUE',(uid,)).fetchone():
+            raise HTTPException(403,'有効な承認者のみ操作できます')
+        eligible=conn.execute("SELECT 1 FROM late_early_requests WHERE request_id=%s AND approver_user_id=%s AND status='PENDING'",(request_id,uid)).fetchone()
+        if not eligible:
+            raise HTTPException(409,'担当承認者の申請中データのみ処理できます')
+        validate_self_decision(conn,'late_early',request_id,uid)
         row=conn.execute("UPDATE late_early_requests SET status=%s,decision_comment=%s,decided_at=now(),updated_at=now() WHERE request_id=%s AND approver_user_id=%s AND status='PENDING' RETURNING request_id",(status,comment,request_id,uid)).fetchone()
         if not row:
             raise HTTPException(409,'担当承認者の申請中データのみ処理できます')

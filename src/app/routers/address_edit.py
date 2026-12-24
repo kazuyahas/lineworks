@@ -3,11 +3,12 @@ import os
 import secrets
 from datetime import date
 from html import escape
-from urllib.parse import quote
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
+from app.routers.self_approval_policy import validate_self_approver
 
 router = APIRouter()
 ADDRESS_TYPES = {'own':'持ち家','rent':'賃貸','parent':'親元','company_house':'社宅','company_contract':'会社契約'}
@@ -19,7 +20,7 @@ def db():
     url = os.getenv('DATABASE_URL')
     if not url:
         raise HTTPException(503, 'DATABASE_URLが未設定です')
-    return psycopg.connect(url, row_factory=dict_row, connect_timeout=10)
+    return connect(url, row_factory=dict_row, connect_timeout=10)
 
 def current_user(request):
     value = request.session.get('user_id')
@@ -114,12 +115,11 @@ def save_edit(request: Request, request_id: int,
         raise HTTPException(403,'確認トークンが無効です。編集画面を開き直してください')
     if address_type not in ADDRESS_TYPES or commute_change not in ('true','false'):
         raise HTTPException(422,'選択項目が不正です')
-    if approver_id == user:
-        raise HTTPException(422,'自分自身を承認者にはできません')
     if not new_address.strip() or any(len(v)>2000 for v in (new_address,old_address,nearest_station)):
         raise HTTPException(422,'住所等の入力内容を確認してください')
     try:
         with db() as conn:
+            validate_self_approver(conn, user, approver_id)
             approver = conn.execute('SELECT 1 FROM workflow_approvers WHERE user_id=%s', (approver_id,)).fetchone()
             if not approver:
                 raise HTTPException(422,'承認者が見つかりません')

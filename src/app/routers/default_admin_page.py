@@ -6,6 +6,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter,Request,HTTPException
 from fastapi.responses import HTMLResponse
+from app.core.database import connect
 from app.routers.approver_maintenance import require_admin
 router=APIRouter()
 def h(v): return escape(str(v if v is not None else ''),quote=True)
@@ -18,7 +19,7 @@ def admin_page(request:Request):
     if not csrf:
         csrf=secrets.token_urlsafe(32);request.session['approver_maintenance_csrf']=csrf
     try:
-        with psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
+        with connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10) as conn:
             users=conn.execute('SELECT user_id,display_name FROM workflow_users ORDER BY display_name,user_id').fetchall()
             approvers=conn.execute('SELECT user_id,display_name,is_active FROM workflow_approvers ORDER BY display_name,user_id').fetchall()
             defaults=conn.execute('SELECT applicant_user_id,approver_user_id FROM workflow_default_approvers').fetchall()

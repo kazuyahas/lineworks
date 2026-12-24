@@ -5,10 +5,10 @@ import html
 import re
 from datetime import date, datetime
 from urllib.parse import urlencode
-import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse
+from app.core.database import connect
 
 router = APIRouter()
 KINDS = {
@@ -171,7 +171,7 @@ def index(request: Request, kind: str = 'leave', page_no: int = Query(1, ge=1),
         where.append('decided_at < %s')
         params.append(next_month(end))
     condition = ' AND '.join(where)
-    with psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row) as conn:
+    with connect(os.environ['DATABASE_URL'], row_factory=dict_row) as conn:
         with conn.cursor() as cur:
             cur.execute(f'SELECT count(*) AS n FROM {table} WHERE {condition}', params)
             count = cur.fetchone()['n']
@@ -201,7 +201,7 @@ def detail(request: Request, kind: str, request_id: int):
     auth(request)
     if kind not in KINDS: raise HTTPException(404)
     title, table = KINDS[kind]
-    with psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row) as conn:
+    with connect(os.environ['DATABASE_URL'], row_factory=dict_row) as conn:
         with conn.cursor() as cur:
             cur.execute(f'SELECT * FROM {table} WHERE request_id=%s AND status=%s', (request_id, 'APPROVED'))
             row = cur.fetchone()

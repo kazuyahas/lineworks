@@ -6,6 +6,7 @@ import secrets
 import psycopg
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ def withdraw_leave(request: Request, request_id: int, csrf_token: str = Form(...
         raise HTTPException(status_code=503, detail='DATABASE_URLが未設定です')
 
     try:
-        with psycopg.connect(database_url, connect_timeout=10) as conn:
+        with connect(database_url, connect_timeout=10) as conn:
             # 本人の承認待ち申請のみ更新。日時も同時に更新してCHECK制約を満たす。
             row = conn.execute(
                 '''UPDATE leave_requests

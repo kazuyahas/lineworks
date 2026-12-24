@@ -13,6 +13,8 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Query, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.approval_html import render_decision_form
+from app.core.database import connect
 from app.routers.self_approval_policy import validate_self_decision, is_admin, TABLES as REQUEST_TABLES
 
 router=APIRouter()
@@ -51,7 +53,7 @@ def bank_names(rows):
 
 def db():
     if not os.getenv('DATABASE_URL'):raise HTTPException(503,'DATABASE_URLが未設定です')
-    return psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10)
+    return connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10)
 def uid(request):
     v=request.session.get('user_id')
     return v if isinstance(v,str) and v else None
@@ -112,7 +114,17 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         can_act=str(r['approver_user_id'])==user and (not own or admin)
         form=''
         if state=='PENDING' and can_act:
-            form=f'''<form method="post" action="/apply/approvals/{typ}/{rid}/decision" onsubmit="return confirm('確定しますか？')"><input type="hidden" name="csrf_token" value="{h(token)}"><label>コメント<textarea name="comment" maxlength="2000"></textarea></label><div class="actions"><button class="btn primary" name="decision" value="APPROVED">承認</button><button class="btn secondary" name="decision" value="REJECTED">却下</button></div></form>'''
+            form=render_decision_form(
+                action=f'/apply/approvals/{typ}/{rid}/decision',
+                csrf_field='csrf_token',
+                csrf_value=token,
+                comment_label='コメント',
+                comment_maxlength=2000,
+                actions_class='actions',
+                approve_button_class='btn primary',
+                reject_button_class='btn secondary',
+                confirm=True,
+            )
         elif state in ('APPROVED','REJECTED') and can_act:
             form=f'''<form method="post" action="/apply/approvals/{typ}/{rid}/undo" onsubmit="return confirm('承認待ちに戻しますか？')"><input type="hidden" name="csrf_token" value="{h(token)}"><button class="btn secondary" type="submit">{h(STATUS[state])}を取り消す</button></form>'''
         elif state=='PENDING':form='<p class="note">担当承認者のみ操作できます。本人承認は管理者のみ可能です。</p>'

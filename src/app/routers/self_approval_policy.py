@@ -1,6 +1,4 @@
 """本人承認ポリシー: 管理者だけ自己承認を許可する。"""
-import os
-import psycopg
 from fastapi import HTTPException
 
 TABLES = {

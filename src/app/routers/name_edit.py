@@ -3,15 +3,15 @@ import os
 import secrets
 from datetime import date
 from html import escape
-import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, HTTPException, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
+from app.core.database import connect
 from app.routers.self_approval_policy import validate_self_approver
 
 router = APIRouter()
 def h(x): return escape(str(x if x is not None else ''), quote=True)
-def db(): return psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row)
+def db(): return connect(os.environ['DATABASE_URL'], row_factory=dict_row)
 def user_of(req): return req.session.get('user_id')
 def csrf(req):
     token=req.session.get('name_edit_csrf')

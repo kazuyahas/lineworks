@@ -5,10 +5,11 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, Form, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
+from app.core.database import connect as database_connect
 from app.routers.approver_maintenance import require_admin
 router=APIRouter()
 
-def connect(): return psycopg.connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10)
+def connect(): return database_connect(os.environ['DATABASE_URL'],row_factory=dict_row,connect_timeout=10)
 
 @router.get('/api/default-approver')
 def get_default(request:Request):

@@ -9,6 +9,7 @@ from datetime import datetime
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import APIRouter, Request, Form, HTTPException
+from app.core.database import connect as database_connect
 from app.routers.self_approval_policy import validate_self_approver
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -21,7 +22,7 @@ def connect():
     url = os.getenv('DATABASE_URL')
     if not url:
         raise HTTPException(503,'DATABASE_URLが未設定です')
-    return psycopg.connect(url,row_factory=dict_row,connect_timeout=10)
+    return database_connect(url,row_factory=dict_row,connect_timeout=10)
 
 def user_id(request):
     u=request.session.get('user_id')

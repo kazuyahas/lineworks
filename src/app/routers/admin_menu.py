@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Request
+import requests
+from fastapi import APIRouter, HTTPException, Request
+
+from app.services.auth import TokenUnavailableError, get_valid_access_token
 from app.services.bot import register_persistent_menu
 from app.services.bot import start_work_persistent_menu
 
@@ -20,8 +23,14 @@ MENU_DATA = {
 # 初回のみtest.httpのpostを実行すると登録可能
 @router.post("/admin/register_menu")
 async def register_menu(request: Request):
-    token = request.app.state.access_token
-    status, text = register_persistent_menu(MENU_DATA, token)
+    try:
+        token = get_valid_access_token(request.app)
+    except TokenUnavailableError:
+        raise HTTPException(503, 'LINE WORKSアクセストークンを利用できません') from None
+    try:
+        status, text = register_persistent_menu(MENU_DATA, token)
+    except requests.RequestException:
+        raise HTTPException(502, 'LINE WORKS APIへの通信に失敗しました') from None
     return {"status": status, "response": text}
 
 
@@ -53,6 +62,12 @@ async def start_work_menu(request: Request):
             ]
         }
     }
-    token = request.app.state.access_token
-    status, text = start_work_persistent_menu(START_WORK_MENU_DATA, token)
+    try:
+        token = get_valid_access_token(request.app)
+    except TokenUnavailableError:
+        raise HTTPException(503, 'LINE WORKSアクセストークンを利用できません') from None
+    try:
+        status, text = start_work_persistent_menu(START_WORK_MENU_DATA, token)
+    except requests.RequestException:
+        raise HTTPException(502, 'LINE WORKS APIへの通信に失敗しました') from None
     return {"status": status, "response": text}

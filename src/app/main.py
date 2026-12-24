@@ -1,11 +1,13 @@
 """LINE WORKS 社内申請ワークフロー FastAPI エントリーポイント。"""
+import asyncio
 import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from app.routers import admin_menu, admin_users, approvers_api, oauth_login
-from app.routers import apply, application_list, application_approvals, leave_halfday_ui
+from app.routers import apply_legacy_pages, application_list, application_approvals, leave_halfday_ui
 from app.routers import leave_submit, leave_edit, leave_withdraw
 from app.routers import address_submit, address_edit, address_withdraw
 from app.routers import name_change_submit, name_edit, name_withdraw
@@ -15,9 +17,27 @@ from app.routers import late_early_workflow, holidaywork_workflow, hr_approved
 from app.routers import approver_maintenance, apply_menu_admin, default_approvers, default_admin_page
 from app.routers import hr_admin_access  # noqa: F401
 from app.default_script_middleware import DefaultApproverScriptMiddleware
-from app.services.auth import get_access_token
+from app.services.auth import get_access_token_with_expiry, start_token_refresh
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    credential = await asyncio.to_thread(get_access_token_with_expiry)
+    app.state.bot_access_token = credential
+    app.state.access_token = credential.value
+    refresh_task = await start_token_refresh(app)
+    app.state.token_refresh_task = refresh_task
+    try:
+        yield
+    finally:
+        refresh_task.cancel()
+        try:
+            await refresh_task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ['SESSION_SECRET'],
@@ -28,31 +48,6 @@ app.add_middleware(
 )
 app.add_middleware(DefaultApproverScriptMiddleware)
 app.mount('/static', StaticFiles(directory='app/static'), name='static')
-
-@app.on_event('startup')
-async def startup_event():
-    app.state.access_token = get_access_token()
-
-# 古い GET 画面のみ除外。既存の POST 処理は維持する。
-EXCLUDED_GET_PATHS = (
-    (apply.router, frozenset({'/apply', '/apply/leave', '/apply/holidaywork', '/apply/commute'})),
-    (approver_maintenance.router, frozenset({'/apply/admin/approvers'})),
-)
-
-def include_without_old_pages(router):
-    excluded = next((paths for candidate, paths in EXCLUDED_GET_PATHS
-                     if candidate is router), frozenset())
-    if not excluded:
-        app.include_router(router)
-        return
-    from fastapi import APIRouter
-    clean = APIRouter()
-    for route in router.routes:
-        if (isinstance(route, APIRoute) and route.path in excluded
-                and route.methods == {'GET'}):
-            continue
-        clean.routes.append(route)
-    app.include_router(clean)
 
 # 1. 認証・管理・共通 API
 for router in (admin_menu.router, admin_users.router, approvers_api.router,
@@ -65,11 +60,11 @@ for router in (default_admin_page.router, apply_menu_admin.router,
                commute_new_ui.router):
     app.include_router(router)
 
-# 3. 承認者の追加・削除 POST は維持
-include_without_old_pages(approver_maintenance.router)
+# 3. 承認者の追加・削除
+app.include_router(approver_maintenance.router)
 
-# 4. 旧 GET 画面だけ除外
-include_without_old_pages(apply.router)
+# 4. 旧URL互換の申請画面
+app.include_router(apply_legacy_pages.router)
 
 # 5. 申請・編集・取り下げ・承認
 for router in (

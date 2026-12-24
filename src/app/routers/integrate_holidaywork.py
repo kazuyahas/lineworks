@@ -1,7 +1,6 @@
 """Run at repository root: python integrate_holidaywork.py. Backs up files before changes."""
 from pathlib import Path
 import shutil
-import re
 root=Path('src/app') if Path('src/app/routers').is_dir() else Path('app')
 routers=root/'routers'
 def patch(name, changes):

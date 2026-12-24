@@ -4,6 +4,7 @@ import secrets
 import psycopg
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from app.core.database import connect
 
 router = APIRouter()
 
@@ -19,7 +20,7 @@ def withdraw_address(request: Request, request_id: int, csrf_token: str = Form(.
     if not url:
         raise HTTPException(503, 'DATABASE_URLが未設定です')
     try:
-        with psycopg.connect(url, connect_timeout=10) as conn:
+        with connect(url, connect_timeout=10) as conn:
             result = conn.execute('''UPDATE address_requests
                 SET status='WITHDRAWN', withdrawn_at=CURRENT_TIMESTAMP,
                     updated_at=CURRENT_TIMESTAMP

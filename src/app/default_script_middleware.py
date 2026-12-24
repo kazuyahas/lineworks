@@ -55,7 +55,7 @@ class DefaultApproverScriptMiddleware(BaseHTTPMiddleware):
         if item:text=normalize_heading(text,*item)
         if '</head>' in text and 'href="/static/style.css?v=20261222"' not in text:
             text=text.replace('</head>', '<link rel="stylesheet" href="/static/style.css?v=20261222"></head>', 1)
-        tags=('<script defer src="/static/default_approver.js"></script>',
+        tags=('<script defer src="/static/default_approver.js?v=2"></script>',
               '<script defer src="/static/form_title_ui.js?v=3"></script>')
         if '</body>' in text:
             for tag in tags:
