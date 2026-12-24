@@ -12,6 +12,7 @@ FORMS = (
     (re.compile(r'^/apply/bank(?:/|$)'), '給与・賞与振込口座届', 'BANK ACCOUNT CHANGE'),
     (re.compile(r'^/apply/late-early(?:/|$)'), '遅刻・早退届', 'LATE ARRIVAL / EARLY LEAVE'),
     (re.compile(r'^/apply/holidaywork(?:/|$)'), '休日出勤申請', 'HOLIDAY WORK REQUEST'),
+    (re.compile(r'^/apply/overtime(?:/|$)'), '残業届', 'OVERTIME REQUEST'),
 )
 
 # Edit routes may contain a request number. Do not alter completion, approvals, or list pages.

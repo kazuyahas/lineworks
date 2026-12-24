@@ -14,6 +14,7 @@ from app.routers import name_change_submit, name_edit, name_withdraw
 from app.routers import commute_workflow, commute_new_ui
 from app.routers import bank_submit, bank_edit, bank_withdraw, bank_lookup
 from app.routers import late_early_workflow, holidaywork_workflow, hr_approved
+from app.routers import overtime_workflow
 from app.routers import approver_maintenance, apply_menu_admin, default_approvers, default_admin_page
 from app.routers import hr_admin_access  # noqa: F401
 from app.default_script_middleware import DefaultApproverScriptMiddleware
@@ -56,7 +57,8 @@ for router in (admin_menu.router, admin_users.router, approvers_api.router,
 
 # 2. 新しい申請画面を先に登録
 for router in (default_admin_page.router, apply_menu_admin.router,
-               holidaywork_workflow.router, leave_halfday_ui.router,
+               holidaywork_workflow.router, overtime_workflow.router,
+               leave_halfday_ui.router,
                commute_new_ui.router):
     app.include_router(router)
 
