@@ -39,6 +39,8 @@ EXPECTED_ROUTE_ORDER = (
     ('POST', '/apply/overtime/submit'),
     ('GET', '/apply/overtime/complete/{request_id}'),
     ('POST', '/apply/overtime/{request_id}/withdraw'),
+    ('GET', '/apply/overtime/{request_id}/edit'),
+    ('POST', '/apply/overtime/{request_id}/edit'),
     ('GET', '/apply/leave'),
     ('GET', '/apply/commute'),
     ('POST', '/apply/admin/approvers/{operation}'),
@@ -157,9 +159,9 @@ def fake_connection(connection):
     yield connection
 
 
-def test_all_78_routes_keep_registration_order():
+def test_all_80_routes_keep_registration_order():
     routes = registered_routes()
-    assert len(routes) == 78
+    assert len(routes) == 80
     assert routes == list(EXPECTED_ROUTE_ORDER)
 
 

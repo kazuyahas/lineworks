@@ -74,7 +74,7 @@ class FakeApplicationListConnection:
         raise AssertionError(f'Unexpected SQL: {normalized}')
 
 
-def test_applicant_list_includes_overtime_and_only_withdrawal_action(
+def test_applicant_list_includes_overtime_edit_and_withdrawal_actions(
     monkeypatch,
 ):
     connection = FakeApplicationListConnection()
@@ -96,7 +96,7 @@ def test_applicant_list_includes_overtime_and_only_withdrawal_action(
     assert '残業届　申請番号：832' in response.text
     assert '残業日' in response.text
     assert 'action="/apply/overtime/832/withdraw"' in response.text
-    assert '編集する' not in response.text
+    assert 'href="/apply/overtime/832/edit"' in response.text
     assert '&lt;script&gt;alert(1)&lt;/script&gt;' in response.text
     assert '&lt;b&gt;期限対応&lt;/b&gt;' in response.text
 

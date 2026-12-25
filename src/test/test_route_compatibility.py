@@ -64,6 +64,8 @@ EXPECTED = {
     ('POST', '/apply/overtime/submit'),
     ('GET', '/apply/overtime/complete/{request_id}'),
     ('POST', '/apply/overtime/{request_id}/withdraw'),
+    ('GET', '/apply/overtime/{request_id}/edit'),
+    ('POST', '/apply/overtime/{request_id}/edit'),
     ('GET', '/apply/hr/approved'),
     ('GET', '/apply/hr/approved/{kind}/{request_id}'),
     ('GET', '/auth/login'), ('GET', '/auth/callback'),

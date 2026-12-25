@@ -140,7 +140,8 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         if state=='PENDING':
             if typ=='overtime':
                 withdraw,key,field='/apply/overtime','overtime_csrf','csrf_token'
-                actions=(f'<form method="post" action="{withdraw}/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
+                actions=(f'<a class="btn primary" href="/apply/overtime/{rid}/edit">編集する</a>'
+                         f'<form method="post" action="{withdraw}/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
                          f'<input type="hidden" name="{field}" value="{h(tokens[key])}"><button class="btn secondary">取り下げる</button></form>')
             elif typ=='leave': edit,withdraw,key,field='/apply/leave','/apply/leave','withdraw_csrf','csrf_token'
             elif typ=='name': edit,withdraw,key,field='/apply/name-change','/apply/name-change','withdraw_csrf','csrf_token'
