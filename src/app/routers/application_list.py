@@ -149,7 +149,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
             elif typ=='late_early': edit,withdraw,key,field='/apply/late-early','/apply/late-early','late_early_csrf','csrf'
             elif typ=='bank': edit,withdraw,key,field='/apply/bank','/apply/bank','bank_csrf','csrf'
             elif typ=='holidaywork': edit,withdraw,key,field='/apply/holidaywork','/apply/holidaywork','holidaywork_csrf','csrf_token'
-            else:
+            if typ!='overtime':
                 actions=(f'<a class="btn primary" href="{edit}/{rid}/edit">編集する</a>'
                          f'<form method="post" action="{withdraw}/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
                          f'<input type="hidden" name="{field}" value="{h(tokens[key])}"><button class="btn secondary">取り下げる</button></form>')

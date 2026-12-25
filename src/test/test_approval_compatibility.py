@@ -474,7 +474,7 @@ def test_admin_can_approve_self(endpoint, client, monkeypatch):
     assert len(connection.history) == 1
 
 
-def test_overtime_admin_cannot_approve_own_request(client, monkeypatch):
+def test_overtime_admin_can_approve_own_request(client, monkeypatch):
     endpoint = next(item for item in ENDPOINTS if item.name == 'overtime')
     connection = FakeConnection(
         actor_id='applicant',
@@ -487,9 +487,11 @@ def test_overtime_admin_cannot_approve_own_request(client, monkeypatch):
         client, monkeypatch, endpoint, connection, actor_id='applicant'
     )
 
-    assert response.status_code == 403
-    assert connection.update_attempts == 0
-    assert connection.history == []
+    assert response.status_code == 303
+    assert response.headers['location'] == '/apply/approvals'
+    assert connection.status == 'APPROVED'
+    assert connection.successful_updates == 1
+    assert len(connection.history) == 1
 
 
 def test_overtime_appears_in_assigned_approver_list(client, monkeypatch):
@@ -529,7 +531,7 @@ def test_overtime_list_requires_active_approver(client, monkeypatch):
     )
 
 
-def test_overtime_admin_sees_own_request_without_action_buttons(
+def test_overtime_admin_sees_own_request_with_action_buttons(
     client, monkeypatch
 ):
     row = common_approval_row(
@@ -554,8 +556,8 @@ def test_overtime_admin_sees_own_request_without_action_buttons(
     )
 
     assert response.status_code == 200
-    assert '申請者本人による承認・却下はできません。' in response.text
-    assert 'action="/apply/approvals/overtime/123/decision"' not in response.text
+    assert 'action="/apply/approvals/overtime/123/decision"' in response.text
+    assert 'name="decision"' in response.text
 
 
 @pytest.mark.parametrize(

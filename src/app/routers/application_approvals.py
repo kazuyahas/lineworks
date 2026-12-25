@@ -114,7 +114,7 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         typ=r['kind'];rid=r['request_id'];state=r['status']
         own=str(r['applicant_user_id'])==user
         can_act=(str(r['approver_user_id'])==user and
-                 (not own if typ=='overtime' else (not own or admin)))
+                 (not own or admin))
         form=''
         if state=='PENDING' and can_act:
             form=render_decision_form(
@@ -131,8 +131,7 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         elif state in ('APPROVED','REJECTED') and can_act:
             form=f'''<form method="post" action="/apply/approvals/{typ}/{rid}/undo" onsubmit="return confirm('承認待ちに戻しますか？')"><input type="hidden" name="csrf_token" value="{h(token)}"><button class="btn secondary" type="submit">{h(STATUS[state])}を取り消す</button></form>'''
         elif state=='PENDING':
-            note=('申請者本人による承認・却下はできません。' if typ=='overtime'
-                  else '担当承認者のみ操作できます。本人承認は管理者のみ可能です。')
+            note='担当承認者のみ操作できます。本人承認は管理者のみ可能です。'
             form=f'<p class="note">{note}</p>'
         bg='background:#e5e7eb;' if state in ('REJECTED','WITHDRAWN') else 'background:white;'
         badge={'PENDING':'#2563eb','APPROVED':'#15803d','REJECTED':'#dc2626','WITHDRAWN':'#111827'}.get(state,'#111827')
@@ -176,16 +175,7 @@ def _change(request,kind,request_id,new_status,comment,old_status):
     try:
         with db() as conn:
             require_approver(conn,user)
-            if kind=='overtime':
-                applicant=conn.execute(
-                    'SELECT applicant_user_id FROM overtime_requests WHERE request_id=%s',
-                    (request_id,),
-                ).fetchone()
-                if not applicant:raise HTTPException(404,'申請が見つかりません')
-                if str(applicant['applicant_user_id'])==user:
-                    raise HTTPException(403,'申請者本人による承認・却下はできません')
-            else:
-                validate_self_decision(conn,kind,request_id,user)
+            validate_self_decision(conn,kind,request_id,user)
             if new_status=='PENDING':
                 row=conn.execute(f'''UPDATE {table} SET status='PENDING',decided_at=NULL,decision_comment=NULL,updated_at=CURRENT_TIMESTAMP
                   WHERE request_id=%s AND approver_user_id=%s AND status=%s RETURNING request_id''',(request_id,user,old_status)).fetchone()
