@@ -7,7 +7,7 @@ router=APIRouter()
 def apply_top(request:Request):
     uid=request.session.get('user_id')
     if not uid: return RedirectResponse('/auth/login',status_code=303)
-    items=[('休暇申請','/apply/leave'),('住所変更申請','/apply/address'),('氏名変更申請','/apply/name-change'),('通勤定期代変更届','/apply/commute'),('給与・賞与振込口座届','/apply/bank'),('遅刻・早退届','/apply/late-early/new'),('休日出勤申請','/apply/holidaywork'),('自分の申請一覧','/apply/my'),('承認待ち一覧','/apply/approvals')]
+    items=[('休暇申請','/apply/leave'),('住所変更申請','/apply/address'),('氏名変更申請','/apply/name-change'),('通勤定期代変更届','/apply/commute'),('給与・賞与振込口座届','/apply/bank'),('遅刻・早退届','/apply/late-early/new'),('休日出勤申請','/apply/holidaywork'),('残業届','/apply/overtime'),('自分の申請一覧','/apply/my'),('承認待ち一覧','/apply/approvals')]
     if is_admin(uid):
         items.extend([('総務部 承認済み申請一覧','/apply/hr/approved'),('管理者 承認者整備','/apply/admin/approvers')])
     links=''.join(f'<a class="menu-link" href="{url}"><span>{title}</span><span class="arrow" aria-hidden="true">›</span></a>' for title,url in items)

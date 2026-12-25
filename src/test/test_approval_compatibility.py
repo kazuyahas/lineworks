@@ -52,6 +52,14 @@ ENDPOINTS = (
         '/apply/approvals',
     ),
     Endpoint(
+        'overtime',
+        application_approvals,
+        f'/apply/approvals/overtime/{REQUEST_ID}/decision',
+        'csrf_token',
+        'approval_csrf',
+        '/apply/approvals',
+    ),
+    Endpoint(
         'commute',
         commute_workflow,
         f'/apply/commute/{REQUEST_ID}/decision',
@@ -389,6 +397,7 @@ def test_approval_and_rejection_succeed(endpoint, decision, client, monkeypatch)
     [
         ('common_commute', 409),
         ('common_late_early', 409),
+        ('overtime', 409),
         ('commute', 403),
         ('late_early', 409),
     ],
@@ -461,6 +470,92 @@ def test_admin_can_approve_self(endpoint, client, monkeypatch):
     assert len(connection.history) == 1
 
 
+def test_overtime_admin_can_approve_own_request(client, monkeypatch):
+    endpoint = next(item for item in ENDPOINTS if item.name == 'overtime')
+    connection = FakeConnection(
+        actor_id='applicant',
+        applicant_id='applicant',
+        assigned_id='applicant',
+        admin=True,
+    )
+
+    response = post_decision(
+        client, monkeypatch, endpoint, connection, actor_id='applicant'
+    )
+
+    assert response.status_code == 303
+    assert response.headers['location'] == '/apply/approvals'
+    assert connection.status == 'APPROVED'
+    assert connection.successful_updates == 1
+    assert len(connection.history) == 1
+
+
+def test_overtime_appears_in_assigned_approver_list(client, monkeypatch):
+    row = common_approval_row(kind='overtime')
+    connection = FakeConnection(common_rows=[row])
+
+    response = get_common_approvals(
+        client, monkeypatch, connection, params={'kind': 'overtime'}
+    )
+
+    assert response.status_code == 200
+    assert '残業届 No.123' in response.text
+    assert 'action="/apply/approvals/overtime/123/decision"' in response.text
+    overtime_query, params = next(
+        (query, params)
+        for query, params in connection.queries
+        if 'FROM overtime_requests r' in query
+    )
+    assert 'r.approver_user_id=%s' in overtime_query
+    assert params[:2] == ('approver', 'PENDING')
+
+
+def test_overtime_list_requires_active_approver(client, monkeypatch):
+    connection = FakeConnection(
+        approver_record=False,
+        approver_active=False,
+    )
+
+    response = get_common_approvals(
+        client, monkeypatch, connection, params={'kind': 'overtime'}
+    )
+
+    assert response.status_code == 403
+    assert not any(
+        'FROM overtime_requests r' in query
+        for query, _ in connection.queries
+    )
+
+
+def test_overtime_admin_sees_own_request_with_action_buttons(
+    client, monkeypatch
+):
+    row = common_approval_row(
+        applicant_id='applicant',
+        assigned_id='applicant',
+        kind='overtime',
+    )
+    connection = FakeConnection(
+        actor_id='applicant',
+        applicant_id='applicant',
+        assigned_id='applicant',
+        admin=True,
+        common_rows=[row],
+    )
+
+    response = get_common_approvals(
+        client,
+        monkeypatch,
+        connection,
+        actor_id='applicant',
+        params={'kind': 'overtime'},
+    )
+
+    assert response.status_code == 200
+    assert 'action="/apply/approvals/overtime/123/decision"' in response.text
+    assert 'name="decision"' in response.text
+
+
 @pytest.mark.parametrize(
     ('endpoint', 'status'),
     [
@@ -485,6 +580,7 @@ def test_non_pending_request_cannot_be_decided(endpoint, status, client, monkeyp
     [
         ('common_commute', 404),
         ('common_late_early', 404),
+        ('overtime', 404),
         ('commute', 404),
         ('late_early', 409),
     ],
@@ -555,12 +651,23 @@ def test_sql_update_conditions_and_locking_are_preserved(
             for query in statements
         )
         assert len(updates) == 1
-    else:
+    elif endpoint.name == 'late_early':
         assert not has_for_update
         assert any(
             "FROM late_early_requests WHERE request_id=%s "
             "AND approver_user_id=%s AND status='PENDING'"
             in query
+            for query in statements
+        )
+        assert (
+            "WHERE request_id=%s AND approver_user_id=%s AND status='PENDING' "
+            'RETURNING request_id'
+        ) in updates[0]
+    else:
+        assert not has_for_update
+        assert any(
+            'SELECT applicant_user_id FROM overtime_requests '
+            'WHERE request_id=%s' in query
             for query in statements
         )
         assert (
