@@ -19,10 +19,10 @@ from app.routers.self_approval_policy import validate_self_decision, is_admin, T
 
 router=APIRouter()
 STATUS={'PENDING':'承認待ち','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ'}
-KIND={'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届','holidaywork':'休日出勤申請'}
+KIND={'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届','holidaywork':'休日出勤申請','overtime':'残業届'}
 LEAVE={'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD={'3m':'直近3か月','1y':'1年以内','all':'全期間'}
-HISTORY={'leave':'leave_request_history','address':'address_request_history','name':'name_change_request_history','commute':'commute_request_history','bank':'bank_request_history','late_early':'late_early_request_history','holidaywork':'holidaywork_request_history'}
+HISTORY={'leave':'leave_request_history','address':'address_request_history','name':'name_change_request_history','commute':'commute_request_history','bank':'bank_request_history','late_early':'late_early_request_history','holidaywork':'holidaywork_request_history','overtime':'overtime_request_history'}
 DETAILS={
  'leave':("r.leave_date","r.leave_type::text","CONCAT('日数：',r.leave_days,' / 理由：',COALESCE(r.reason,''))"),
  'address':("r.change_date","r.address_type::text","r.new_address::text"),
@@ -31,6 +31,7 @@ DETAILS={
  'bank':("r.effective_date","r.transfer_target::text","CONCAT('変更理由：',COALESCE(r.change_reason,''),' / 口座番号：***',COALESCE(r.account_last4,''))"),
  'late_early':("r.target_date","r.request_type::text","CONCAT('所定：',to_char(r.scheduled_time,'HH24:MI'),' / 実際：',to_char(r.actual_time,'HH24:MI'),' / ',COALESCE(r.reason,''))"),
  'holidaywork':("r.holiday_work_date","NULL::text","CONCAT('勤務：',to_char(r.start_time,'HH24:MI'),'～',to_char(r.end_time,'HH24:MI'),' / 休憩：',r.break_minutes,'分 / 振替休日：',COALESCE(r.substitute_holiday::text,'なし'),' / 業務：',COALESCE(r.holiday_work_detail,''),' / 理由：',COALESCE(r.holiday_work_reason,''))"),
+ 'overtime':("r.overtime_date","NULL::text","CONCAT('開始：',to_char(r.start_time,'HH24:MI'),' / 終了：',COALESCE(to_char(r.end_time,'HH24:MI'),'未入力'),' / 業務内容：',r.work_description,' / 残業理由：',r.overtime_reason)"),
 }
 def h(v):return escape(str(v if v is not None else ''),quote=True)
 BANK_TARGETS={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
@@ -90,6 +91,7 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
         target,subtype,details=DETAILS[typ]
         where=[];args=[]
         if approver!='all':where.append('r.approver_user_id=%s');args.append(approver)
+        if typ=='overtime':where.append('r.approver_user_id=%s');args.append(user)
         if status!='all':where.append('r.status=%s');args.append(status)
         if since:where.append('r.applied_at >= %s');args.append(since)
         if typ=='leave' and leave_type!='all':where.append('r.leave_type=%s');args.append(leave_type)
@@ -111,7 +113,8 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
     for r in rows:
         typ=r['kind'];rid=r['request_id'];state=r['status']
         own=str(r['applicant_user_id'])==user
-        can_act=str(r['approver_user_id'])==user and (not own or admin)
+        can_act=(str(r['approver_user_id'])==user and
+                 (not own if typ=='overtime' else (not own or admin)))
         form=''
         if state=='PENDING' and can_act:
             form=render_decision_form(
@@ -127,7 +130,10 @@ def approval_list(request:Request,status:str=Query('PENDING'),period:str=Query('
             )
         elif state in ('APPROVED','REJECTED') and can_act:
             form=f'''<form method="post" action="/apply/approvals/{typ}/{rid}/undo" onsubmit="return confirm('承認待ちに戻しますか？')"><input type="hidden" name="csrf_token" value="{h(token)}"><button class="btn secondary" type="submit">{h(STATUS[state])}を取り消す</button></form>'''
-        elif state=='PENDING':form='<p class="note">担当承認者のみ操作できます。本人承認は管理者のみ可能です。</p>'
+        elif state=='PENDING':
+            note=('申請者本人による承認・却下はできません。' if typ=='overtime'
+                  else '担当承認者のみ操作できます。本人承認は管理者のみ可能です。')
+            form=f'<p class="note">{note}</p>'
         bg='background:#e5e7eb;' if state in ('REJECTED','WITHDRAWN') else 'background:white;'
         badge={'PENDING':'#2563eb','APPROVED':'#15803d','REJECTED':'#dc2626','WITHDRAWN':'#111827'}.get(state,'#111827')
         applied=r['applied_at'];applied=applied.astimezone(ZoneInfo('Asia/Tokyo')) if applied and applied.tzinfo else applied
@@ -170,7 +176,16 @@ def _change(request,kind,request_id,new_status,comment,old_status):
     try:
         with db() as conn:
             require_approver(conn,user)
-            validate_self_decision(conn,kind,request_id,user)
+            if kind=='overtime':
+                applicant=conn.execute(
+                    'SELECT applicant_user_id FROM overtime_requests WHERE request_id=%s',
+                    (request_id,),
+                ).fetchone()
+                if not applicant:raise HTTPException(404,'申請が見つかりません')
+                if str(applicant['applicant_user_id'])==user:
+                    raise HTTPException(403,'申請者本人による承認・却下はできません')
+            else:
+                validate_self_decision(conn,kind,request_id,user)
             if new_status=='PENDING':
                 row=conn.execute(f'''UPDATE {table} SET status='PENDING',decided_at=NULL,decision_comment=NULL,updated_at=CURRENT_TIMESTAMP
                   WHERE request_id=%s AND approver_user_id=%s AND status=%s RETURNING request_id''',(request_id,user,old_status)).fetchone()

@@ -18,6 +18,7 @@ KINDS = {
     'commute': ('通勤定期代変更届', 'commute_requests'),
     'bank': ('給与・賞与振込口座届', 'bank_requests'),
     'holidaywork': ('休日出勤申請', 'holidaywork_requests'),
+    'overtime': ('残業届', 'overtime_requests'),
 }
 LABELS = {
     'request_id':'申請番号','applicant_user_id':'申請者','approver_user_id':'承認者',
@@ -40,6 +41,8 @@ LABELS = {
     'holiday_work_date':'休日出勤日','start_time':'開始時刻','end_time':'終了時刻',
     'break_minutes':'休憩時間（分）','substitute_holiday':'振替休日',
     'holiday_work_detail':'休日出勤時の業務内容','holiday_work_reason':'休日出勤の理由',
+    'overtime_date':'残業日','work_description':'時間外勤務の業務内容',
+    'overtime_reason':'時間外勤務の理由',
 }
 CHOICES = {
     'status': {'APPROVED':'承認済み','PENDING':'申請中','REJECTED':'却下','WITHDRAWN':'取り下げ'},

@@ -15,7 +15,7 @@ from app.core.database import connect
 
 router = APIRouter()
 STATUS = {'PENDING':'申請中','APPROVED':'承認済み','REJECTED':'却下','WITHDRAWN':'取り下げ済み'}
-KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届','holidaywork':'休日出勤申請'}
+KIND = {'all':'すべて','leave':'休暇申請','address':'住所変更申請','name':'氏名変更申請','commute':'通勤定期代変更届','bank':'給与・賞与振込口座届','late_early':'遅刻・早退届','holidaywork':'休日出勤申請','overtime':'残業届'}
 LEAVE = {'all':'すべて','paid':'有給休暇','summer':'夏季休暇','special':'特別休暇','absence':'欠勤'}
 PERIOD = {'3m':'直近3か月','1y':'1年以内','all':'全期間'}
 PAGE_SIZE = 20
@@ -58,6 +58,7 @@ def fetch(uid, status, period, kind, leave_type, page):
       'bank': ('bank_requests','r.effective_date','r.transfer_target','NULL::numeric',"CASE r.change_reason WHEN 'new' THEN '新規登録' WHEN 'change' THEN '口座変更' ELSE 'その他' END || ' / 口座番号：***' || r.account_last4",'NULL::jsonb'),
       'late_early': ('late_early_requests','r.target_date','r.request_type','NULL::numeric',"CONCAT(CASE r.request_type WHEN 'late' THEN '遅刻' ELSE '早退' END,' / 所定：',to_char(r.scheduled_time,'HH24:MI'),' / 実際：',to_char(r.actual_time,'HH24:MI'),' / ',COALESCE(r.reason,''))",'NULL::jsonb'),
       'holidaywork': ('holidaywork_requests','r.holiday_work_date','NULL::text','NULL::numeric',"CONCAT('勤務：',to_char(r.start_time,'HH24:MI'),'～',to_char(r.end_time,'HH24:MI'),' / 休憩：',r.break_minutes,'分 / 振替休日：',COALESCE(r.substitute_holiday::text,'なし'),' / 業務：',COALESCE(r.holiday_work_detail,''),' / 理由：',COALESCE(r.holiday_work_reason,''))",'NULL::jsonb'),
+      'overtime': ('overtime_requests','r.overtime_date','NULL::text','NULL::numeric',"CONCAT('開始：',to_char(r.start_time,'HH24:MI'),' / 終了：',COALESCE(to_char(r.end_time,'HH24:MI'),'未入力'),' / 業務内容：',r.work_description,' / 残業理由：',r.overtime_reason)",'NULL::jsonb'),
     }
     parts, params = [], []
     for typ,(table,target,subtype,days,details,segments) in definitions.items():
@@ -112,7 +113,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
     if not uid: return RedirectResponse('/auth/login',status_code=303)
     if status not in ('all',*STATUS) or period not in PERIOD or kind not in KIND or leave_type not in LEAVE:
         raise HTTPException(422,'検索条件が不正です')
-    tokens = {key:csrf(request,key) for key in ('withdraw_csrf','commute_csrf','late_early_csrf','bank_csrf','holidaywork_csrf')}
+    tokens = {key:csrf(request,key) for key in ('withdraw_csrf','commute_csrf','late_early_csrf','bank_csrf','holidaywork_csrf','overtime_csrf')}
     lt = leave_type if kind=='leave' else 'all'
     rows,total = fetch(str(uid),status,period,kind,lt,page)
     bank_info = bank_display_fields(rows,str(uid))
@@ -129,6 +130,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         elif typ=='name': fields=f'<dt>氏名変更日</dt><dd>{h(r["target_date"])}</dd><dt>変更内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='late_early': fields=f'<dt>対象日</dt><dd>{h(r["target_date"])}</dd><dt>届出内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='holidaywork': fields=f'<dt>休日出勤日</dt><dd>{h(r["target_date"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
+        elif typ=='overtime': fields=f'<dt>残業日</dt><dd>{h(r["target_date"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         elif typ=='bank':
             bank_name,branch_code=bank_info.get(rid,('',''))
             targets={'salary':'給与','bonus':'賞与','both':'給与・賞与の両方'}
@@ -136,16 +138,21 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         else: fields=f'<dt>変更日</dt><dd>{h(r["target_date"])}</dd><dt>通勤経路</dt><dd>{commute_route_html(r["segments"])}</dd><dt>申請内容</dt><dd>{h(r["details"])}</dd>'
         actions=''
         if state=='PENDING':
-            if typ=='leave': edit,withdraw,key,field='/apply/leave','/apply/leave','withdraw_csrf','csrf_token'
+            if typ=='overtime':
+                withdraw,key,field='/apply/overtime','overtime_csrf','csrf_token'
+                actions=(f'<form method="post" action="{withdraw}/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
+                         f'<input type="hidden" name="{field}" value="{h(tokens[key])}"><button class="btn secondary">取り下げる</button></form>')
+            elif typ=='leave': edit,withdraw,key,field='/apply/leave','/apply/leave','withdraw_csrf','csrf_token'
             elif typ=='name': edit,withdraw,key,field='/apply/name-change','/apply/name-change','withdraw_csrf','csrf_token'
             elif typ=='address': edit,withdraw,key,field='/apply/address','/apply/address','withdraw_csrf','csrf_token'
             elif typ=='commute': edit,withdraw,key,field='/apply/commute','/apply/commute','commute_csrf','csrf'
             elif typ=='late_early': edit,withdraw,key,field='/apply/late-early','/apply/late-early','late_early_csrf','csrf'
             elif typ=='bank': edit,withdraw,key,field='/apply/bank','/apply/bank','bank_csrf','csrf'
-            else: edit,withdraw,key,field='/apply/holidaywork','/apply/holidaywork','holidaywork_csrf','csrf_token'
-            actions=(f'<a class="btn primary" href="{edit}/{rid}/edit">編集する</a>'
-                     f'<form method="post" action="{withdraw}/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
-                     f'<input type="hidden" name="{field}" value="{h(tokens[key])}"><button class="btn secondary">取り下げる</button></form>')
+            elif typ=='holidaywork': edit,withdraw,key,field='/apply/holidaywork','/apply/holidaywork','holidaywork_csrf','csrf_token'
+            else:
+                actions=(f'<a class="btn primary" href="{edit}/{rid}/edit">編集する</a>'
+                         f'<form method="post" action="{withdraw}/{rid}/withdraw" onsubmit="return confirm(\'取り下げますか？\')">'
+                         f'<input type="hidden" name="{field}" value="{h(tokens[key])}"><button class="btn secondary">取り下げる</button></form>')
         comment=f'<dt>承認者コメント</dt><dd>{h(r["decision_comment"])}</dd>' if r['decision_comment'] else ''
         css_state={'PENDING':'pending','APPROVED':'approved','REJECTED':'rejected','WITHDRAWN':'withdrawn'}.get(state,'pending')
         cards.append(f'''<article class="request-card status-{css_state}"><div class="request-head"><strong>{h(KIND[typ])}　申請番号：{h(rid)}</strong><span class="badge status-{css_state}">{h(STATUS.get(state,state))}</span></div><dl><dt>申請日時</dt><dd>{h(when)}</dd>{fields}<dt>承認者</dt><dd>{h(r['approver_name'] or '氏名未登録')}</dd><dt>承認期限</dt><dd>{h(r['approval_deadline'])}</dd>{comment}</dl><div class="actions">{actions}</div></article>''')
@@ -162,6 +169,7 @@ def my_requests(request:Request,status:str=Query('PENDING'),period:str=Query('3m
         'bank': '/apply/bank',
         'late_early': '/apply/late-early/new',
         'holidaywork': '/apply/holidaywork',
+        'overtime': '/apply/overtime',
     }
     create_kind = kind if kind in create_routes else 'leave'
     create_url = create_routes[create_kind]

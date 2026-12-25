@@ -9,6 +9,7 @@ TABLES = {
     'bank': 'bank_requests',
     'late_early': 'late_early_requests',
     'holidaywork': 'holidaywork_requests',
+    'overtime': 'overtime_requests',
 }
 
 def is_admin(conn, user_id: str) -> bool:

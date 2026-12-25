@@ -8,7 +8,7 @@ from html import escape
 
 import psycopg
 from psycopg.rows import dict_row
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.core.database import connect
@@ -299,3 +299,44 @@ def complete(request: Request, request_id: int):
 </div></section></main></body></html>''',
         headers={'Cache-Control': 'no-store', 'Pragma': 'no-cache'},
     )
+
+
+@router.post('/apply/overtime/{request_id}/withdraw')
+def withdraw(
+    request: Request,
+    request_id: int,
+    csrf_token_value: str = Form(..., alias='csrf_token'),
+):
+    applicant_id = user(request)
+    if not applicant_id:
+        raise HTTPException(401, 'ログインが必要です')
+    verify_csrf(request, csrf_token_value)
+
+    try:
+        with db() as conn:
+            row = conn.execute(
+                '''UPDATE public.overtime_requests
+                   SET status='WITHDRAWN', withdrawn_at=CURRENT_TIMESTAMP,
+                       updated_at=CURRENT_TIMESTAMP
+                   WHERE request_id=%s AND applicant_user_id=%s
+                     AND status='PENDING'
+                   RETURNING request_id''',
+                (request_id, applicant_id),
+            ).fetchone()
+            if not row:
+                raise HTTPException(409, '取り下げ可能な申請がありません')
+            conn.execute(
+                '''INSERT INTO public.overtime_request_history
+                   (request_id, actor_user_id, action, old_status, new_status)
+                   VALUES (%s,%s,'WITHDRAW','PENDING','WITHDRAWN')''',
+                (request_id, applicant_id),
+            )
+    except psycopg.Error as exc:
+        logger.error(
+            '残業届取り下げDB失敗: error_type=%s SQLSTATE=%s',
+            type(exc).__name__,
+            getattr(exc, 'sqlstate', None),
+        )
+        raise HTTPException(503, '残業届の取り下げに失敗しました') from exc
+
+    return RedirectResponse('/apply/my?kind=overtime', status_code=303)
