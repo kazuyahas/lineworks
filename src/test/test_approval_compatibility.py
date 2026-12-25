@@ -447,11 +447,7 @@ def test_non_admin_cannot_approve_self(endpoint, client, monkeypatch):
     assert connection.history == []
 
 
-@pytest.mark.parametrize(
-    'endpoint',
-    [endpoint for endpoint in ENDPOINTS if endpoint.name != 'overtime'],
-    ids=lambda item: item.name,
-)
+@pytest.mark.parametrize('endpoint', ENDPOINTS, ids=lambda item: item.name)
 def test_admin_can_approve_self(endpoint, client, monkeypatch):
     connection = FakeConnection(
         actor_id='applicant',
