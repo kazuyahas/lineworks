@@ -48,7 +48,7 @@ def register_persistent_menu(menu_data: dict, token: str):
 
 
 def start_work_persistent_menu(menu_data: dict, token: str):
-    bot_no = os.environ["13353898"]
+    bot_no = os.environ["13352293"]
     url = f"{BASE_API_URL}/bots/{bot_no}/persistentmenu"
 
     headers = {

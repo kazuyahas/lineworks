@@ -1,6 +1,6 @@
 ### 固定メニュー登録
 ### 申請画面のリンクボタン追加用
 #POST https://lineworks-ib4q.onrender.com/admin/register_menu
-#Content-Type: application/json
-POST https://lineworks-1.onrender.com/admin/start_work_menu
+### 申請TOP Bot 固定メニュー登録
+POST https://lineworks-1.onrender.com/admin/register_menu
 Content-Type: application/json
