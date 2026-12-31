@@ -12,8 +12,18 @@ MENU_DATA = {
         "actions": [
             {
                 "type": "uri",
-                "label": "申請ＴＯＰ",
+                "label": "申請メニュー",
                 "uri": "https://lineworks-1.onrender.com/apply/"
+            },
+            {
+                "type": "uri",
+                "label": "出退勤連絡",
+                "uri": "https://lineworks-attendance.onrender.com/attendance/entry"
+            },
+            {
+                "type": "uri",
+                "label": "勤怠メニュー",
+                "uri": "https://lineworks-attendance.onrender.com/"
             }
         ]
     }
